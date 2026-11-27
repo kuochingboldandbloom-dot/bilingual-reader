@@ -96,7 +96,7 @@ describe('translateParagraph', () => {
     expect(r.translation).toBe('你好，世界。')
     expect(r.notes).toEqual([{ term: 'world', note: '世界' }])
     expect(r.model).toBe('deepseek-flash')
-    expect(r.promptVersion).toBe(2)
+    expect(r.promptVersion).toBe(3)
     const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string)
     expect(body.thinking).toEqual({ type: 'disabled' })
     expect(body.response_format).toEqual({ type: 'json_object' })

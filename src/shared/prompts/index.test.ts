@@ -3,7 +3,7 @@ import { PROMPT_VERSION, SYSTEM_PROMPT, buildUserPrompt } from './index'
 
 describe('prompts', () => {
   it('系统提示词是 spike 定稿的 v2，包含读者画像与 2 条上限', () => {
-    expect(PROMPT_VERSION).toBe(2)
+    expect(PROMPT_VERSION).toBe(3)
     expect(SYSTEM_PROMPT).toContain('已通过英语六级')
     expect(SYSTEM_PROMPT).toContain('每段最多 2 条')
     expect(SYSTEM_PROMPT).toContain('"translation"')
