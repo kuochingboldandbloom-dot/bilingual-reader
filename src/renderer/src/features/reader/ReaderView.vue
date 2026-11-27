@@ -81,7 +81,7 @@ function describe(e: AppError | null): string {
         v-for="p in store.chapter?.paragraphs ?? []"
         :key="p.index"
         :original="p.text"
-        :translation="store.translations[p.index]"
+        :translation="store.visible[p.index]"
         :state="store.states[p.index] ?? 'idle'"
         :error-message="store.errors[p.index]?.message"
         :placeholder="store.settings && !store.settings.configured ? '尚未配置模型' : ''"

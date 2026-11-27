@@ -109,16 +109,19 @@ describe('useReaderStore', () => {
     expect(s.done).toBe(3)
   })
 
-  it('CONFIG 错误停止队列并显示横幅', async () => {
+  it('CONFIG 错误停止队列并显示横幅；其余进行中的段回到 idle', async () => {
     vi.mocked(translateApi.paragraph).mockRejectedValue(configError)
     const s = useReaderStore()
     await s.openBook()
     await vi.waitFor(() => expect(s.banner?.code).toBe('CONFIG'))
-    expect(translateApi.paragraph).toHaveBeenCalledTimes(1)
+    // 并发 4：三段同时发出后才收到 CONFIG
+    expect(translateApi.paragraph).toHaveBeenCalledTimes(3)
     expect(s.states[0]).toBe('error')
     expect(s.states[1]).toBe('idle')
+    expect(s.states[2]).toBe('idle')
+    expect(s.queueBusy).toBe(false)
     await s.retry(1)
-    expect(translateApi.paragraph).toHaveBeenCalledTimes(1)
+    expect(translateApi.paragraph).toHaveBeenCalledTimes(3)
   })
 
   it('切章后旧队列失效、译文清空', async () => {
@@ -157,5 +160,80 @@ describe('useReaderStore', () => {
     s.goTo(1)
     await vi.waitFor(() => expect(s.chapter?.title).toBe('Ch2'))
     expect(s.chapterIndex).toBe(1)
+  })
+
+  it('并发数不超过设置值；段落按顺序取用', async () => {
+    vi.mocked(settingsApi.status).mockResolvedValue({ ...configured, concurrency: 2 })
+    let inFlight = 0
+    let max = 0
+    const started: string[] = []
+    vi.mocked(translateApi.paragraph).mockImplementation(async (req) => {
+      inFlight++
+      max = Math.max(max, inFlight)
+      started.push(req.text)
+      await new Promise((r) => setTimeout(r, 5))
+      inFlight--
+      return { translation: `译 ${req.text}`, notes: [], model: 'm', promptVersion: 3, cached: false }
+    })
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(max).toBe(2)
+    expect(started).toEqual(['p0', 'p1', 'p2'])
+  })
+
+  it('缓存命中计入 cachedCount，换章后重新计数', async () => {
+    vi.mocked(translateApi.paragraph).mockImplementation(async (req) => ({
+      translation: `译 ${req.text}`,
+      notes: [],
+      model: 'm',
+      promptVersion: 3,
+      cached: true
+    }))
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(s.cachedCount).toBe(3)
+    s.next()
+    await vi.waitFor(() => expect(s.done).toBe(1))
+    expect(s.cachedCount).toBe(1)
+  })
+
+  it('同一术语在书内只显示一次，与返回顺序无关', async () => {
+    vi.mocked(translateApi.paragraph).mockImplementation(async (req) => {
+      const notes =
+        req.text === 'p0'
+          ? [{ term: 'the Widow', note: '寡妇' }]
+          : [{ term: 'The widow', note: '重复' }, { term: 'Pap', note: '爸爸' }]
+      // p0 故意最后返回
+      await new Promise((r) => setTimeout(r, req.text === 'p0' ? 15 : 1))
+      return { translation: `译 ${req.text}`, notes, model: 'm', promptVersion: 3, cached: false }
+    })
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(s.visible[0]?.notes.map((n) => n.term)).toEqual(['the Widow'])
+    expect(s.visible[1]?.notes.map((n) => n.term)).toEqual(['Pap'])
+    // p2 的两条（the widow、Pap）都在前面出现过了 → 不显示
+    expect(s.visible[2]?.notes).toEqual([])
+  })
+
+  it('换书后去重记录清空，只保留新书的译文', async () => {
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(s.allTranslations[0]?.[0]?.translation).toBe('译 p0')
+    vi.mocked(bookApi.open).mockResolvedValue({ ...meta, id: 'b2' })
+    vi.mocked(translateApi.paragraph).mockImplementation(async (req) => ({
+      translation: `新书 ${req.text}`,
+      notes: [],
+      model: 'm',
+      promptVersion: 3,
+      cached: false
+    }))
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(s.book?.id).toBe('b2')
+    expect(s.allTranslations[0]?.[0]?.translation).toBe('新书 p0')
   })
 })
