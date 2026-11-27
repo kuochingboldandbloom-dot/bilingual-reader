@@ -12,6 +12,7 @@ import {
 import { registerBookHandlers } from './ipc/book'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerTranslateHandlers } from './ipc/translate'
+import { createTranslationCache } from './services/translationCache'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -72,7 +73,9 @@ app.whenReady().then(() => {
     }
   })
   registerBookHandlers(books)
-  registerTranslateHandlers(() => loadSettings(userData).llm)
+  const cache = createTranslationCache(join(userData, 'cache', 'translations.json'))
+  registerTranslateHandlers(() => loadSettings(userData).llm, cache)
+  app.on('will-quit', () => cache.flush())
 
   createWindow()
 

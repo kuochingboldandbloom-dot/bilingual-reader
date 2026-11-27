@@ -30,15 +30,18 @@ const ch1 = {
   ]
 }
 const ch2 = { index: 1, title: 'Ch2', paragraphs: [{ index: 0, text: 'q0' }] }
-const configured = { configured: true, model: 'm', settingsPath: 'x' }
+const configured = { configured: true, model: 'm', concurrency: 4, settingsPath: 'x' }
 const serverError: AppError = { code: 'SERVER', message: 'boom', retryable: true }
 const configError: AppError = { code: 'CONFIG', message: 'bad key', retryable: false }
 
-const okTranslate = async (req: { text: string }): Promise<Translation> => ({
+const okTranslate = async (req: {
+  text: string
+}): Promise<Translation & { cached: boolean }> => ({
   translation: `译 ${req.text}`,
   notes: [],
   model: 'm',
-  promptVersion: 2
+  promptVersion: 3,
+  cached: false
 })
 
 describe('useReaderStore', () => {
@@ -119,7 +122,7 @@ describe('useReaderStore', () => {
   })
 
   it('切章后旧队列失效、译文清空', async () => {
-    let release: (v: Translation) => void = () => {}
+    let release: (v: Translation & { cached: boolean }) => void = () => {}
     vi.mocked(translateApi.paragraph).mockImplementationOnce(
       () =>
         new Promise((r) => {
@@ -131,7 +134,7 @@ describe('useReaderStore', () => {
     await s.next()
     expect(s.chapterIndex).toBe(1)
     expect(s.chapter?.title).toBe('Ch2')
-    release({ translation: '迟到的 p0', notes: [], model: 'm', promptVersion: 2 })
+    release({ translation: '迟到的 p0', notes: [], model: 'm', promptVersion: 3, cached: false })
     await Promise.resolve()
     await vi.waitFor(() => expect(s.done).toBe(1))
     expect(Object.values(s.translations).map((t) => t.translation)).not.toContain('迟到的 p0')

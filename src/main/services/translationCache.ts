@@ -50,7 +50,7 @@ function loadEntries(filePath: string): Record<string, CacheEntry> {
 
 /** 内存为主、延迟落盘的单文件缓存。损坏或缺失都按空缓存起步，绝不让阅读因为缓存失败而中断。 */
 export function createTranslationCache(filePath: string): TranslationCache {
-  let entries = loadEntries(filePath)
+  const entries = loadEntries(filePath)
   let dirty = false
   let timer: NodeJS.Timeout | null = null
 
