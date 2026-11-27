@@ -51,6 +51,7 @@ const emit = defineEmits<{ retry: [] }>()
   line-height: var(--line-height-body);
   color: var(--text);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .translated {
   padding-left: var(--space-5);

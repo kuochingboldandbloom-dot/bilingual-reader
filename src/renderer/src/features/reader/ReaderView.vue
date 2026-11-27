@@ -78,6 +78,7 @@ function describe(e: AppError | null): string {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   max-width: 1180px;
   width: 100%;
   margin: 0 auto;

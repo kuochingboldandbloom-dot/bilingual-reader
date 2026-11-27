@@ -49,17 +49,19 @@ const emit = defineEmits<{ retry: [] }>()
   color: var(--text-3);
 }
 .tb-notes li {
-  display: flex;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .tb-term {
-  flex: 0 0 auto;
+  display: block;
   color: var(--accent);
 }
 .tb-note {
-  flex: 1 1 auto;
-  min-width: 0;
+  display: block;
+  margin-top: 2px;
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+  color: var(--text-2);
 }
 .tb-error {
   display: flex;
