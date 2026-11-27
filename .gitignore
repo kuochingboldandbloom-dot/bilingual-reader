@@ -7,3 +7,11 @@ spikes/fixtures/
 spikes/**/node_modules/
 spikes/**/.env
 spikes/**/out/*.json
+
+# electron-vite template
+node_modules
+dist
+out
+.DS_Store
+.eslintcache
+*.log*
