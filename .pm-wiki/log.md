@@ -8,3 +8,4 @@
 - 功能需求摘要写入 `.pm-wiki/requirements/bilingual-reader.md`。
 - 按 Shape Up 校准：设计文档新增第 12–18 节（投入预算 20 晚、核心与砍单顺序、3 个 spike、5 个 bet、熔断点、成功标准、技术未知清单）；PRD 升 v1.1：移出技术实现细节、固定值改默认目标值、新增 1.4 预算与第 6 节成功标准。
 - 下一步：阅读页静态 mockup → spike R1–R3 → 技术规格与实施计划（pm-writing-plans）→ bet①。
+- 界面先行：产出阅读页静态 mockup `docs/mockups/reader-v1.html`（浅/深主题、字号、目录折叠可操作）及 UI Spec `reader-v1-ui-spec.md`，视觉方向「纸上书房」。待用户过目。

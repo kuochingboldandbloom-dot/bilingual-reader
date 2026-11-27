@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>双语对照阅读器 · 阅读页 mockup v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Noto+Serif+SC:wght@400;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ========== tokens ========== */
+:root{
+  --font-en:"Source Serif 4",Georgia,"Noto Serif SC",serif;
+  --font-zh:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --font-ui:"IBM Plex Sans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --bg:#f6f1e7; --surface:#fbf8f1; --surface-2:#efe8da;
+  --text:#1f1b16; --text-2:#4a433b; --text-3:#9a8f82;
+  --accent:#8b5e34; --accent-soft:rgba(139,94,52,.12);
+  --rule:#e3d9c8; --rule-strong:#cfc2ad;
+  --ok:#4f7a5a; --err:#a0432f;
+  --fs:17px; --lh:1.75;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r:6px; --shadow:0 1px 2px rgba(31,27,22,.06);
+}
+[data-theme="dark"]{
+  --bg:#161418; --surface:#1d1a20; --surface-2:#26222a;
+  --text:#e9e2d6; --text-2:#bfb5a7; --text-3:#7c7369;
+  --accent:#d4a670; --accent-soft:rgba(212,166,112,.14);
+  --rule:#2f2a33; --rule-strong:#3d3742;
+  --ok:#8fbf9c; --err:#e08a74;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font-ui);font-size:13px;color:var(--text);background:var(--bg);
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+/* 纸张颗粒 */
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.5;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+[data-theme="dark"] body::before{mix-blend-mode:screen;opacity:.35}
+
+.app{display:grid;grid-template-rows:48px 1fr 32px;height:100vh}
+
+/* ========== toolbar ========== */
+.toolbar{
+  display:flex;align-items:center;gap:var(--s3);padding:0 var(--s4);
+  border-bottom:1px solid var(--rule);background:var(--surface);
+}
+.icon-btn{
+  width:30px;height:30px;border:1px solid transparent;border-radius:var(--r);background:transparent;color:var(--text-2);
+  font:500 14px/1 var(--font-ui);cursor:pointer;display:grid;place-items:center;transition:background .15s,color .15s;
+}
+.icon-btn:hover{background:var(--surface-2);color:var(--text)}
+.icon-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.book-title{font:600 14px/1 var(--font-ui);letter-spacing:.01em}
+.book-title small{font:400 12px var(--font-ui);color:var(--text-3);margin-left:6px}
+.chapter-label{margin-left:var(--s5);color:var(--text-2);font-size:13px}
+.chapter-label::before{content:"";display:inline-block;width:18px;height:1px;background:var(--rule-strong);vertical-align:middle;margin-right:10px}
+.spacer{flex:1}
+.nav-ch{border:1px solid var(--rule);background:transparent;color:var(--text-2);border-radius:var(--r);padding:5px 10px;font:500 12px var(--font-ui);cursor:pointer}
+.nav-ch:disabled{opacity:.35;cursor:default}
+.nav-ch:not(:disabled):hover{background:var(--surface-2);color:var(--text)}
+.seg{display:flex;border:1px solid var(--rule);border-radius:var(--r);overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--text-2);padding:5px 10px;font:500 12px var(--font-ui);cursor:pointer}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button:hover{background:var(--surface-2);color:var(--text)}
+.kbd{font:400 11px var(--font-ui);color:var(--text-3);border:1px solid var(--rule);border-radius:4px;padding:1px 5px;margin-left:4px}
+
+/* ========== body ========== */
+.body{display:grid;grid-template-columns:236px 1fr;min-height:0;transition:grid-template-columns .2s ease}
+.body.side-collapsed{grid-template-columns:0 1fr}
+.sidebar{
+  overflow:hidden;border-right:1px solid var(--rule);background:var(--surface);padding:var(--s4) 0;display:flex;flex-direction:column;
+}
+.body:not(.side-collapsed) .sidebar{padding:var(--s4)}
+.sidebar-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 var(--s2) var(--s3);font:600 12px var(--font-ui);color:var(--text-2);letter-spacing:.06em}
+.sidebar-head span{font-weight:400;color:var(--text-3);letter-spacing:0}
+.toc{list-style:none;overflow:auto}
+.toc li{padding:7px var(--s2);border-radius:var(--r);color:var(--text-2);font-size:12.5px;cursor:pointer;display:flex;gap:8px;white-space:nowrap}
+.toc li:hover{background:var(--surface-2)}
+.toc li.active{background:var(--accent-soft);color:var(--accent);font-weight:500}
+.toc li i{font-style:normal;color:var(--text-3);min-width:20px;text-align:right;font-variant-numeric:tabular-nums}
+
+.reader{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.col-head{
+  display:grid;grid-template-columns:40px 1fr 1fr;padding:10px 0 8px;border-bottom:1px solid var(--rule);
+  font:600 11px var(--font-ui);letter-spacing:.14em;color:var(--text-3);text-transform:uppercase;
+}
+.col-head span:nth-child(2),.col-head span:nth-child(3){padding-left:var(--s5)}
+.col-head span:nth-child(3){border-left:1px solid var(--rule)}
+.pairs{overflow:auto;flex:1;padding:var(--s3) var(--s4) var(--s6)}
+.pairs-inner{max-width:1180px;margin:0 auto}
+
+.pair{
+  display:grid;grid-template-columns:40px 1fr 1fr;position:relative;border-radius:var(--r);
+  transition:background .15s;animation:rise .45s ease both;
+}
+.pair:nth-child(1){animation-delay:.02s}.pair:nth-child(2){animation-delay:.08s}.pair:nth-child(3){animation-delay:.14s}
+.pair:nth-child(4){animation-delay:.2s}.pair:nth-child(5){animation-delay:.26s}.pair:nth-child(6){animation-delay:.32s}
+.pair:nth-child(7){animation-delay:.38s}.pair:nth-child(8){animation-delay:.44s}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.pair:hover,.pair.active{background:var(--surface-2)}
+.num{font:400 11px/1 var(--font-ui);color:var(--text-3);padding-top:calc(var(--fs)*.55);text-align:right;padding-right:12px;font-variant-numeric:tabular-nums}
+.orig,.trans{padding:var(--s4) var(--s5);font-size:var(--fs);line-height:var(--lh)}
+.orig{font-family:var(--font-en);color:var(--text)}
+.trans{font-family:var(--font-zh);color:var(--text-2);border-left:1px solid var(--rule)}
+.trans .mark{font-family:var(--font-ui);font-size:.72em;color:var(--accent);vertical-align:super;margin:0 1px;font-weight:500}
+
+/* 注释：页边批注 */
+.notes{list-style:none;margin-top:10px;padding-top:8px;border-top:1px dashed var(--rule-strong);font-family:var(--font-ui);font-size:12.5px;line-height:1.6;color:var(--text-2)}
+.notes li{display:grid;grid-template-columns:minmax(90px,auto) 1fr;gap:10px;margin:3px 0;align-items:baseline}
+.notes li b{color:var(--accent);font-weight:500;font-family:var(--font-en);font-size:12px;word-break:break-word}
+.notes li span::before{content:"— ";color:var(--text-3)}
+
+/* 状态 */
+.skeleton{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+.skeleton i{display:block;height:12px;border-radius:4px;background:linear-gradient(90deg,var(--surface-2) 0%,var(--rule) 50%,var(--surface-2) 100%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.skeleton i:last-child{width:62%}
+@keyframes shimmer{to{background-position:-200% 0}}
+.state{font:500 12px var(--font-ui);display:inline-flex;align-items:center;gap:8px}
+.state.err{color:var(--err)}
+.retry{border:1px solid var(--rule-strong);background:var(--surface);color:var(--text);border-radius:4px;padding:2px 9px;font:500 12px var(--font-ui);cursor:pointer}
+.retry:hover{border-color:var(--accent);color:var(--accent)}
+
+/* 横幅（配置错误）——mockup 中默认隐藏 */
+.banner{display:none;margin:0 auto var(--s3);max-width:1180px;padding:8px 12px;border:1px solid var(--rule-strong);border-radius:var(--r);background:var(--surface);color:var(--text-2);font-size:12.5px}
+.banner.show{display:block}
+
+/* ========== statusbar ========== */
+.statusbar{display:flex;align-items:center;gap:var(--s4);padding:0 var(--s4);border-top:1px solid var(--rule);background:var(--surface);color:var(--text-3);font-size:12px}
+.statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:6px}
+.statusbar .done{color:var(--ok)}
+
+/* ========== 评审说明 ========== */
+.review{
+  position:fixed;right:16px;bottom:44px;z-index:1000;width:260px;background:var(--surface);border:1px solid var(--rule-strong);
+  border-radius:8px;box-shadow:0 8px 24px rgba(31,27,22,.14);font-size:12px;color:var(--text-2);
+}
+.review summary{cursor:pointer;padding:10px 12px;font-weight:500;color:var(--text);list-style:none;display:flex;justify-content:space-between}
+.review summary::after{content:"▾";color:var(--text-3)}
+.review[open] summary::after{content:"▴"}
+.review ol{padding:0 12px 12px 28px;line-height:1.7}
+.review code{font:500 11px var(--font-ui);background:var(--surface-2);padding:1px 5px;border-radius:4px;color:var(--text)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 工具栏 -->
+  <header class="toolbar">
+    <button class="icon-btn" id="toggleSide" title="收起/展开目录" aria-label="收起或展开目录">☰</button>
+    <div class="book-title">Pride and Prejudice<small>简·奥斯汀 · 1813</small></div>
+    <div class="chapter-label">第 1 章 · Volume I</div>
+    <div class="spacer"></div>
+    <button class="nav-ch" disabled>← 上一章</button>
+    <button class="nav-ch">下一章 →<span class="kbd">→</span></button>
+    <div class="seg" title="字号">
+      <button id="fsMinus" aria-label="减小字号">A−</button>
+      <button id="fsPlus" aria-label="增大字号">A+</button>
+    </div>
+    <button class="icon-btn" id="toggleTheme" title="切换主题 Ctrl+D" aria-label="切换主题">◐</button>
+    <button class="icon-btn" title="更多" aria-label="更多">⋯</button>
+  </header>
+
+  <!-- 主体 -->
+  <div class="body" id="body">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">目录 <span>共 61 章</span></div>
+      <ol class="toc">
+        <li class="active"><i>1</i>Chapter 1</li>
+        <li><i>2</i>Chapter 2</li>
+        <li><i>3</i>Chapter 3</li>
+        <li><i>4</i>Chapter 4</li>
+        <li><i>5</i>Chapter 5</li>
+        <li><i>6</i>Chapter 6</li>
+        <li><i>7</i>Chapter 7</li>
+        <li><i>8</i>Chapter 8</li>
+        <li><i>9</i>Chapter 9</li>
+        <li><i>10</i>Chapter 10</li>
+      </ol>
+    </aside>
+
+    <main class="reader">
+      <div class="col-head"><span>#</span><span>原文 · English</span><span>译文 · 中文</span></div>
+      <div class="pairs">
+        <div class="pairs-inner">
+
+          <div class="banner show" id="banner">此为静态 mockup，用《傲慢与偏见》公版文本演示四种译文状态。<b>第 5 段 = 翻译中，第 6 段 = 失败可重试，第 2 段 = 当前段落高亮。</b></div>
+
+          <!-- 1 ready + notes -->
+          <section class="pair">
+            <div class="num">1</div>
+            <div class="orig">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</div>
+            <div class="trans">凡是拥有一大笔财产的单身汉，必定想娶位太太，这已成为举世公认的真理。<span class="mark">〔1〕</span>
+              <ol class="notes">
+                <li><b>universally acknowledged</b><span>开篇的"举世公认"是反讽：这条"真理"只存在于乡绅家庭的盘算里，并非世人共识。</span></li>
+              </ol>
+            </div>
+          </section>
+
+          <!-- 2 active + notes -->
+          <section class="pair active">
+            <div class="num">2</div>
+            <div class="orig">However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters.</div>
+            <div class="trans">这样的单身汉初来乍到，左邻右舍对他的性情见识还一无所知，这条真理却早已在她们心里根深蒂固——于是他总被视作某个女儿理所应得的一份财产。<span class="mark">〔1〕</span><span class="mark">〔2〕</span>
+              <ol class="notes">
+                <li><b>neighbourhood</b><span>奥斯汀笔下指方圆几英里内的乡绅社交圈，不是今天的"社区"。</span></li>
+                <li><b>rightful property</b><span>把人称作"财产"，延续了首句的反讽口吻。</span></li>
+              </ol>
+            </div>
+          </section>
+
+          <!-- 3 ready + note -->
+          <section class="pair">
+            <div class="num">3</div>
+            <div class="orig">"My dear Mr. Bennet," said his lady to him one day, "have you heard that Netherfield Park is let at last?"</div>
+            <div class="trans">"亲爱的贝内特先生，"一天太太对他说，"你听说内瑟菲尔德庄园终于租出去了吗？"<span class="mark">〔1〕</span>
+              <ol class="notes">
+                <li><b>let</b><span>英式用法，"出租"。此处指整座庄园出租——当时地主常把庄园租给富裕租户收取年租。</span></li>
+              </ol>
+            </div>
+          </section>
+
+          <!-- 4 ready, no notes -->
+          <section class="pair">
+            <div class="num">4</div>
+            <div class="orig">Mr. Bennet replied that he had not.</div>
+            <div class="trans">贝内特先生回答说他没听说。</div>
+          </section>
+
+          <!-- 5 loading -->
+          <section class="pair">
+            <div class="num">5</div>
+            <div class="orig">"But it is," returned she; "for Mrs. Long has just been here, and she told me all about it."</div>
+            <div class="trans"><div class="skeleton"><i></i><i></i></div></div>
+          </section>
+
+          <!-- 6 error -->
+          <section class="pair">
+            <div class="num">6</div>
+            <div class="orig">Mr. Bennet made no answer.</div>
+            <div class="trans"><span class="state err">翻译失败（请求超时）</span><button class="retry">重试</button></div>
+          </section>
+
+          <!-- 7 -->
+          <section class="pair">
+            <div class="num">7</div>
+            <div class="orig">"Do you not want to know who has taken it?" cried his wife impatiently.</div>
+            <div class="trans">"你不想知道是谁租的吗？"他妻子不耐烦地嚷道。</div>
+          </section>
+
+          <!-- 8 -->
+          <section class="pair">
+            <div class="num">8</div>
+            <div class="orig">"You want to tell me, and I have no objection to hearing it."</div>
+            <div class="trans">"你是想说给我听罢了，我听听也无妨。"</div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 状态栏 -->
+  <footer class="statusbar">
+    <span><span class="dot"></span>已译 6 / 8 段</span>
+    <span>模型 · deepseek-chat</span>
+    <span>缓存命中 3 段</span>
+    <span class="spacer"></span>
+    <span>快捷键 <span class="kbd">←</span><span class="kbd">→</span> 切章 · <span class="kbd">Ctrl</span><span class="kbd">D</span> 主题</span>
+    <span class="done" style="color:var(--accent)">翻译中 · 2 段待完成</span>
+  </footer>
+</div>
+
+<!-- 评审说明 -->
+<details class="review">
+  <summary>评审要点 · 5 项</summary>
+  <ol>
+    <li><b>成对行式对齐</b>：左右同一段落是否一眼能对上？行高以较高一侧为准。</li>
+    <li><b>注释形式</b>：〔n〕标记 + 段落下虚线区，是否够醒目又不打扰？</li>
+    <li><b>四种状态</b>：有注释 / 无注释 / 骨架屏 / 失败重试，观感是否一致。</li>
+    <li><b>深色模式</b>：点右上 <code>◐</code> 或 <code>Ctrl+D</code>，长时间阅读是否舒服。</li>
+    <li><b>字号</b>：<code>A− / A+</code> 调节范围 14–22px，默认 17px。</li>
+  </ol>
+</details>
+
+<script>
+const root=document.documentElement;
+let fs=17;
+document.getElementById('toggleTheme').onclick=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'};
+document.getElementById('fsMinus').onclick=()=>{fs=Math.max(14,fs-1);root.style.setProperty('--fs',fs+'px')};
+document.getElementById('fsPlus').onclick=()=>{fs=Math.min(22,fs+1);root.style.setProperty('--fs',fs+'px')};
+document.getElementById('toggleSide').onclick=()=>document.getElementById('body').classList.toggle('side-collapsed');
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==='d'){e.preventDefault();root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'}
+});
+</script>
+</body>
+</html>
