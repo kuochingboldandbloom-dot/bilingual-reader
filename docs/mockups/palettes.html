@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>色卡组对照 · 双语对照阅读器</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital@0;1&family=Noto+Serif+SC:wght@400&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font-en:"Source Serif 4",Georgia,"Noto Serif SC",serif;
+  --font-zh:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --font-ui:"IBM Plex Sans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+/* 色卡角色：bg / surface / surface-2 / text×3 / accent / accent-2 / rule×2 / err */
+[data-palette="paper"]{--bg:#f6f1e7;--surface:#fbf8f1;--surface-2:#efe8da;--text:#1f1b16;--text-2:#4a433b;--text-3:#9a8f82;--accent:#8b5e34;--accent-soft:rgba(139,94,52,.12);--accent-2:#4f7a5a;--rule:#e3d9c8;--rule-strong:#cfc2ad;--err:#a0432f}
+[data-palette="indigo"]{--bg:#f3f5f7;--surface:#ffffff;--surface-2:#e8edf3;--text:#1b232b;--text-2:#44515d;--text-3:#8794a1;--accent:#3b5bdb;--accent-soft:rgba(59,91,219,.10);--accent-2:#2a9d8f;--rule:#dde3ea;--rule-strong:#c4cdd7;--err:#d9480f}
+[data-palette="pine"]{--bg:#f1f3ee;--surface:#f9faf7;--surface-2:#e4e8df;--text:#1e241f;--text-2:#46514a;--text-3:#8c978f;--accent:#3f6b4f;--accent-soft:rgba(63,107,79,.12);--accent-2:#b8862e;--rule:#dbe0d6;--rule-strong:#c2c9bd;--err:#b23a3a}
+body{margin:0;padding:16px;background:#e9e6df;font-family:var(--font-ui);color:#333}
+h1{font:500 15px var(--font-ui);margin:0 0 4px}
+p.lead{font-size:12px;color:#777;margin:0 0 16px}
+.card{background:var(--bg);border:1px solid var(--rule);border-radius:10px;overflow:hidden;margin-bottom:18px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.card-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--rule);background:var(--surface);font:500 13px var(--font-ui);color:var(--text)}
+.swatches{display:flex;gap:6px;margin-left:auto}
+.sw{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.12)}
+.card-body{padding:12px 14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.orig,.trans{padding:6px 10px;font-size:14.5px;line-height:1.7}
+.orig{font-family:var(--font-en);color:var(--text)}
+.trans{font-family:var(--font-zh);color:var(--text-2);border-left:1px solid var(--rule)}
+.mark{font-family:var(--font-ui);font-size:.72em;color:var(--accent);vertical-align:super;font-weight:500}
+.notes{list-style:none;margin:8px 0 0;padding:6px 0 0;border-top:1px dashed var(--rule-strong);font-family:var(--font-ui);font-size:11.5px;line-height:1.5;color:var(--text-2)}
+.notes li{display:grid;grid-template-columns:minmax(86px,auto) 1fr;gap:8px;margin:2px 0}
+.notes b{color:var(--accent);font-weight:500;font-family:var(--font-en);font-size:11px}
+.notes span::before{content:"— ";color:var(--text-3)}
+.states{display:flex;gap:10px;align-items:center;margin-top:10px;padding:6px 10px 0;font:500 11.5px var(--font-ui)}
+.states .sk{flex:0 0 90px;height:10px;border-radius:4px;background:var(--surface-2);position:relative;overflow:hidden}
+.states .sk::after{content:"";position:absolute;inset:0;width:50%;background:var(--rule)}
+.states .err{color:var(--err)}
+.states .retry{border:1px solid var(--rule-strong);border-radius:4px;padding:1px 8px;color:var(--text);font:500 11px var(--font-ui)}
+.states .ok{color:var(--accent-2)}
+.states .cur{background:var(--accent-soft);color:var(--accent);padding:1px 8px;border-radius:4px}
+.rel{margin-top:8px;font:400 11px var(--font-ui);color:var(--text-3)}
+</style>
+</head>
+<body>
+<h1>色卡组对照 · 三套浅色</h1>
+<p class="lead">每套卡组用同一段真实内容渲染；强调色用于注释与当前段，次强调色用于完成态，错误色独立。圆点依次为：底 / 面 / 文字 / 强调 / 次强调 / 错误。</p>
+
+<div class="card" data-palette="paper">
+  <div class="card-head">A 纸上书房（当前）<div class="swatches"><i class="sw" style="background:#f6f1e7"></i><i class="sw" style="background:#fbf8f1"></i><i class="sw" style="background:#1f1b16"></i><i class="sw" style="background:#8b5e34"></i><i class="sw" style="background:#4f7a5a"></i><i class="sw" style="background:#a0432f"></i></div></div>
+  <div class="card-body"><div class="row">
+    <div class="orig">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</div>
+    <div class="trans">凡是拥有一大笔财产的单身汉，必定想娶位太太，这已成为举世公认的真理。<span class="mark">〔1〕</span>
+      <ol class="notes"><li><b>universally acknowledged</b><span>开篇的"举世公认"是反讽。</span></li></ol></div>
+  </div>
+  <div class="states"><span class="cur">当前段</span><span class="sk"></span><span class="err">翻译失败</span><span class="retry">重试</span><span class="ok">✓ 本章翻译完成</span></div>
+  <div class="rel">关系：暖纸底（中性）· 铜棕强调 28° · 次强调绿 140°（三角色）· 错误砖红 10°（与强调色邻近，靠明度与文字标签区分——本套的已知妥协）</div>
+  </div>
+</div>
+
+<div class="card" data-palette="indigo">
+  <div class="card-head">B 青黛<div class="swatches"><i class="sw" style="background:#f3f5f7"></i><i class="sw" style="background:#ffffff"></i><i class="sw" style="background:#1b232b"></i><i class="sw" style="background:#3b5bdb"></i><i class="sw" style="background:#2a9d8f"></i><i class="sw" style="background:#d9480f"></i></div></div>
+  <div class="card-body"><div class="row">
+    <div class="orig">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</div>
+    <div class="trans">凡是拥有一大笔财产的单身汉，必定想娶位太太，这已成为举世公认的真理。<span class="mark">〔1〕</span>
+      <ol class="notes"><li><b>universally acknowledged</b><span>开篇的"举世公认"是反讽。</span></li></ol></div>
+  </div>
+  <div class="states"><span class="cur">当前段</span><span class="sk"></span><span class="err">翻译失败</span><span class="retry">重试</span><span class="ok">✓ 本章翻译完成</span></div>
+  <div class="rel">关系：冷灰底（中性偏冷）· 靛蓝强调 228° · 次强调青绿 174°（邻近色）· 错误橙红 18°（强调色的互补色，区分度最好）</div>
+  </div>
+</div>
+
+<div class="card" data-palette="pine">
+  <div class="card-head">C 松烟<div class="swatches"><i class="sw" style="background:#f1f3ee"></i><i class="sw" style="background:#f9faf7"></i><i class="sw" style="background:#1e241f"></i><i class="sw" style="background:#3f6b4f"></i><i class="sw" style="background:#b8862e"></i><i class="sw" style="background:#b23a3a"></i></div></div>
+  <div class="card-body"><div class="row">
+    <div class="orig">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</div>
+    <div class="trans">凡是拥有一大笔财产的单身汉，必定想娶位太太，这已成为举世公认的真理。<span class="mark">〔1〕</span>
+      <ol class="notes"><li><b>universally acknowledged</b><span>开篇的"举世公认"是反讽。</span></li></ol></div>
+  </div>
+  <div class="states"><span class="cur">当前段</span><span class="sk"></span><span class="err">翻译失败</span><span class="retry">重试</span><span class="ok">✓ 本章翻译完成</span></div>
+  <div class="rel">关系：灰绿底（中性偏绿）· 松绿强调 140° · 次强调暖金 40°（三角色）· 错误砖红 0°</div>
+  </div>
+</div>
+</body>
+</html>

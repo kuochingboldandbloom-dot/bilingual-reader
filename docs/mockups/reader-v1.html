@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-palette="paper">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,26 +7,71 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Noto+Serif+SC:wght@400;600&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* ========== tokens ========== */
+/* ========== tokens：字体与尺寸（与色卡无关） ========== */
 :root{
   --font-en:"Source Serif 4",Georgia,"Noto Serif SC",serif;
   --font-zh:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
   --font-ui:"IBM Plex Sans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --fs:17px; --lh:1.75;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r:6px;
+}
+/* ========== 色卡组：角色固定为 bg / surface / surface-2 / text×3 / accent / accent-2 / rule×2 / ok / err / shadow ========== */
+/* A 纸上书房：暖纸底 + 铜棕强调（强调色 28°），次强调用绿（140°，三角色关系） */
+[data-palette="paper"]{
   --bg:#f6f1e7; --surface:#fbf8f1; --surface-2:#efe8da;
   --text:#1f1b16; --text-2:#4a433b; --text-3:#9a8f82;
   --accent:#8b5e34; --accent-soft:rgba(139,94,52,.12);
+  --accent-2:#4f7a5a;
   --rule:#e3d9c8; --rule-strong:#cfc2ad;
-  --ok:#4f7a5a; --err:#a0432f;
-  --fs:17px; --lh:1.75;
-  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
-  --r:6px; --shadow:0 1px 2px rgba(31,27,22,.06);
+  --ok:var(--accent-2); --err:#a0432f;
+  --shadow:0 1px 2px rgba(31,27,22,.06);
 }
-[data-theme="dark"]{
+[data-palette="paper"][data-theme="dark"]{
   --bg:#161418; --surface:#1d1a20; --surface-2:#26222a;
   --text:#e9e2d6; --text-2:#bfb5a7; --text-3:#7c7369;
   --accent:#d4a670; --accent-soft:rgba(212,166,112,.14);
+  --accent-2:#8fbf9c;
   --rule:#2f2a33; --rule-strong:#3d3742;
-  --ok:#8fbf9c; --err:#e08a74;
+  --err:#e08a74;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+/* B 青黛：冷灰底 + 靛蓝强调（228°），次强调用青绿（174°，邻近色），错误用橙红（18°，互补色） */
+[data-palette="indigo"]{
+  --bg:#f3f5f7; --surface:#ffffff; --surface-2:#e8edf3;
+  --text:#1b232b; --text-2:#44515d; --text-3:#8794a1;
+  --accent:#3b5bdb; --accent-soft:rgba(59,91,219,.10);
+  --accent-2:#2a9d8f;
+  --rule:#dde3ea; --rule-strong:#c4cdd7;
+  --ok:var(--accent-2); --err:#d9480f;
+  --shadow:0 1px 2px rgba(27,35,43,.06);
+}
+[data-palette="indigo"][data-theme="dark"]{
+  --bg:#15191f; --surface:#1b2027; --surface-2:#232a33;
+  --text:#e6e9ed; --text-2:#b4bcc6; --text-3:#7b858f;
+  --accent:#7c93f0; --accent-soft:rgba(124,147,240,.14);
+  --accent-2:#5fc3b5;
+  --rule:#2a313a; --rule-strong:#38414c;
+  --err:#f08c60;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+}
+/* C 松烟：灰绿底 + 松绿强调（140°），次强调用暖金（40°，三角色关系），错误用砖红（0°，邻近但明度差大） */
+[data-palette="pine"]{
+  --bg:#f1f3ee; --surface:#f9faf7; --surface-2:#e4e8df;
+  --text:#1e241f; --text-2:#46514a; --text-3:#8c978f;
+  --accent:#3f6b4f; --accent-soft:rgba(63,107,79,.12);
+  --accent-2:#b8862e;
+  --rule:#dbe0d6; --rule-strong:#c2c9bd;
+  --ok:#3f6b4f; --err:#b23a3a;
+  --shadow:0 1px 2px rgba(30,36,31,.06);
+}
+[data-palette="pine"][data-theme="dark"]{
+  --bg:#141815; --surface:#1a1f1b; --surface-2:#222924;
+  --text:#e4e9e3; --text-2:#b2bbb3; --text-3:#79837b;
+  --accent:#7fb48f; --accent-soft:rgba(127,180,143,.14);
+  --accent-2:#d9a94e;
+  --rule:#2a312b; --rule-strong:#38413a;
+  --err:#e08080;
   --shadow:0 1px 2px rgba(0,0,0,.4);
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -68,6 +113,9 @@ body::before{
 .seg button+button{border-left:1px solid var(--rule)}
 .seg button:hover{background:var(--surface-2);color:var(--text)}
 .kbd{font:400 11px var(--font-ui);color:var(--text-3);border:1px solid var(--rule);border-radius:4px;padding:1px 5px;margin-left:4px}
+.palette{border:1px solid var(--rule);background:transparent;color:var(--text-2);border-radius:var(--r);padding:5px 8px;font:500 12px var(--font-ui);cursor:pointer}
+.palette:hover{background:var(--surface-2);color:var(--text)}
+.palette:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* ========== body ========== */
 .body{display:grid;grid-template-columns:236px 1fr;min-height:0;transition:grid-template-columns .2s ease}
@@ -86,16 +134,16 @@ body::before{
 
 .reader{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
 .col-head{
-  display:grid;grid-template-columns:40px 1fr 1fr;padding:10px 0 8px;border-bottom:1px solid var(--rule);
+  display:grid;grid-template-columns:1fr 1fr;padding:10px 0 8px;border-bottom:1px solid var(--rule);
   font:600 11px var(--font-ui);letter-spacing:.14em;color:var(--text-3);text-transform:uppercase;
 }
-.col-head span:nth-child(2),.col-head span:nth-child(3){padding-left:var(--s5)}
-.col-head span:nth-child(3){border-left:1px solid var(--rule)}
+.col-head span{padding-left:var(--s5)}
+.col-head span:last-child{border-left:1px solid var(--rule)}
 .pairs{overflow:auto;flex:1;padding:var(--s3) var(--s4) var(--s6)}
 .pairs-inner{max-width:1180px;margin:0 auto}
 
 .pair{
-  display:grid;grid-template-columns:40px 1fr 1fr;position:relative;border-radius:var(--r);
+  display:grid;grid-template-columns:1fr 1fr;position:relative;border-radius:var(--r);
   transition:background .15s;animation:rise .45s ease both;
 }
 .pair:nth-child(1){animation-delay:.02s}.pair:nth-child(2){animation-delay:.08s}.pair:nth-child(3){animation-delay:.14s}
@@ -103,7 +151,6 @@ body::before{
 .pair:nth-child(7){animation-delay:.38s}.pair:nth-child(8){animation-delay:.44s}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .pair:hover,.pair.active{background:var(--surface-2)}
-.num{font:400 11px/1 var(--font-ui);color:var(--text-3);padding-top:calc(var(--fs)*.55);text-align:right;padding-right:12px;font-variant-numeric:tabular-nums}
 .orig,.trans{padding:var(--s4) var(--s5);font-size:var(--fs);line-height:var(--lh)}
 .orig{font-family:var(--font-en);color:var(--text)}
 .trans{font-family:var(--font-zh);color:var(--text-2);border-left:1px solid var(--rule)}
@@ -132,7 +179,7 @@ body::before{
 /* ========== statusbar ========== */
 .statusbar{display:flex;align-items:center;gap:var(--s4);padding:0 var(--s4);border-top:1px solid var(--rule);background:var(--surface);color:var(--text-3);font-size:12px}
 .statusbar .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:6px}
-.statusbar .done{color:var(--ok)}
+.statusbar .done{color:var(--accent-2)}
 
 /* ========== 评审说明 ========== */
 .review{
@@ -162,6 +209,11 @@ body::before{
       <button id="fsPlus" aria-label="增大字号">A+</button>
     </div>
     <button class="icon-btn" id="toggleTheme" title="切换主题 Ctrl+D" aria-label="切换主题">◐</button>
+    <select id="palette" class="palette" aria-label="色卡组" title="色卡组">
+      <option value="paper">纸上书房</option>
+      <option value="indigo">青黛</option>
+      <option value="pine">松烟</option>
+    </select>
     <button class="icon-btn" title="更多" aria-label="更多">⋯</button>
   </header>
 
@@ -184,7 +236,7 @@ body::before{
     </aside>
 
     <main class="reader">
-      <div class="col-head"><span>#</span><span>原文 · English</span><span>译文 · 中文</span></div>
+      <div class="col-head"><span>原文 · English</span><span>译文 · 中文</span></div>
       <div class="pairs">
         <div class="pairs-inner">
 
@@ -192,7 +244,6 @@ body::before{
 
           <!-- 1 ready + notes -->
           <section class="pair">
-            <div class="num">1</div>
             <div class="orig">It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</div>
             <div class="trans">凡是拥有一大笔财产的单身汉，必定想娶位太太，这已成为举世公认的真理。<span class="mark">〔1〕</span>
               <ol class="notes">
@@ -203,7 +254,6 @@ body::before{
 
           <!-- 2 active + notes -->
           <section class="pair active">
-            <div class="num">2</div>
             <div class="orig">However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters.</div>
             <div class="trans">这样的单身汉初来乍到，左邻右舍对他的性情见识还一无所知，这条真理却早已在她们心里根深蒂固——于是他总被视作某个女儿理所应得的一份财产。<span class="mark">〔1〕</span><span class="mark">〔2〕</span>
               <ol class="notes">
@@ -215,7 +265,6 @@ body::before{
 
           <!-- 3 ready + note -->
           <section class="pair">
-            <div class="num">3</div>
             <div class="orig">"My dear Mr. Bennet," said his lady to him one day, "have you heard that Netherfield Park is let at last?"</div>
             <div class="trans">"亲爱的贝内特先生，"一天太太对他说，"你听说内瑟菲尔德庄园终于租出去了吗？"<span class="mark">〔1〕</span>
               <ol class="notes">
@@ -226,35 +275,30 @@ body::before{
 
           <!-- 4 ready, no notes -->
           <section class="pair">
-            <div class="num">4</div>
             <div class="orig">Mr. Bennet replied that he had not.</div>
             <div class="trans">贝内特先生回答说他没听说。</div>
           </section>
 
           <!-- 5 loading -->
           <section class="pair">
-            <div class="num">5</div>
             <div class="orig">"But it is," returned she; "for Mrs. Long has just been here, and she told me all about it."</div>
             <div class="trans"><div class="skeleton"><i></i><i></i></div></div>
           </section>
 
           <!-- 6 error -->
           <section class="pair">
-            <div class="num">6</div>
             <div class="orig">Mr. Bennet made no answer.</div>
             <div class="trans"><span class="state err">翻译失败（请求超时）</span><button class="retry">重试</button></div>
           </section>
 
           <!-- 7 -->
           <section class="pair">
-            <div class="num">7</div>
             <div class="orig">"Do you not want to know who has taken it?" cried his wife impatiently.</div>
             <div class="trans">"你不想知道是谁租的吗？"他妻子不耐烦地嚷道。</div>
           </section>
 
           <!-- 8 -->
           <section class="pair">
-            <div class="num">8</div>
             <div class="orig">"You want to tell me, and I have no objection to hearing it."</div>
             <div class="trans">"你是想说给我听罢了，我听听也无妨。"</div>
           </section>
@@ -277,13 +321,14 @@ body::before{
 
 <!-- 评审说明 -->
 <details class="review">
-  <summary>评审要点 · 5 项</summary>
+  <summary>评审要点 · 6 项</summary>
   <ol>
     <li><b>成对行式对齐</b>：左右同一段落是否一眼能对上？行高以较高一侧为准。</li>
     <li><b>注释形式</b>：〔n〕标记 + 段落下虚线区，是否够醒目又不打扰？</li>
     <li><b>四种状态</b>：有注释 / 无注释 / 骨架屏 / 失败重试，观感是否一致。</li>
     <li><b>深色模式</b>：点右上 <code>◐</code> 或 <code>Ctrl+D</code>，长时间阅读是否舒服。</li>
     <li><b>字号</b>：<code>A− / A+</code> 调节范围 14–22px，默认 17px。</li>
+    <li><b>色卡组</b>：右上下拉切换 纸上书房 / 青黛 / 松烟，所有颜色随卡组整体变化。</li>
   </ol>
 </details>
 
@@ -294,6 +339,7 @@ document.getElementById('toggleTheme').onclick=()=>{root.dataset.theme=root.data
 document.getElementById('fsMinus').onclick=()=>{fs=Math.max(14,fs-1);root.style.setProperty('--fs',fs+'px')};
 document.getElementById('fsPlus').onclick=()=>{fs=Math.min(22,fs+1);root.style.setProperty('--fs',fs+'px')};
 document.getElementById('toggleSide').onclick=()=>document.getElementById('body').classList.toggle('side-collapsed');
+document.getElementById('palette').onchange=e=>root.dataset.palette=e.target.value;
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key.toLowerCase()==='d'){e.preventDefault();root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'}
 });
