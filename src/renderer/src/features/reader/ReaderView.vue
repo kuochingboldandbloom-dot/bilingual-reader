@@ -1,0 +1,85 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+import { useReaderStore } from '@renderer/stores/useReaderStore'
+import { settingsApi } from '@renderer/api'
+import Toolbar from './Toolbar.vue'
+import StatusBar from './StatusBar.vue'
+import InfoBanner from './InfoBanner.vue'
+import ParagraphPair from './ParagraphPair.vue'
+import type { AppError } from '@shared/types'
+
+const store = useReaderStore()
+
+function onKey(e: KeyboardEvent): void {
+  if (e.key === 'ArrowLeft') store.prev()
+  if (e.key === 'ArrowRight') store.next()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onUnmounted(() => window.removeEventListener('keydown', onKey))
+
+const CONFIG_ACTION = '请检查 settings.json 里的 baseUrl、model 与 apiKey'
+function describe(e: AppError | null): string {
+  if (!e) return ''
+  return e.code === 'CONFIG' ? `${e.message}。${CONFIG_ACTION}` : e.message
+}
+</script>
+
+<template>
+  <div class="reader">
+    <Toolbar
+      :book-title="store.book?.title ?? ''"
+      :chapter-title="store.chapter?.title ?? ''"
+      :chapter-index="store.chapterIndex"
+      :chapter-count="store.book?.chapterCount ?? 0"
+      :can-prev="store.canPrev"
+      :can-next="store.canNext"
+      @prev="store.prev()"
+      @next="store.next()"
+      @open="store.openBook()"
+    />
+    <InfoBanner
+      v-if="store.banner"
+      :message="describe(store.banner)"
+      action-label="打开 settings.json"
+      @action="settingsApi.showFile()"
+    />
+    <InfoBanner v-else-if="store.notice" :message="describe(store.notice)" kind="info" />
+    <main class="content">
+      <ParagraphPair
+        v-for="p in store.chapter?.paragraphs ?? []"
+        :key="p.index"
+        :original="p.text"
+        :translation="store.translations[p.index]"
+        :state="store.states[p.index] ?? 'idle'"
+        :error-message="store.errors[p.index]?.message"
+        :placeholder="store.settings && !store.settings.configured ? '尚未配置模型' : ''"
+        @retry="store.retry(p.index)"
+      />
+    </main>
+    <StatusBar
+      :done="store.done"
+      :total="store.total"
+      :model="store.settings?.model ?? ''"
+      :busy="store.queueBusy"
+      :configured="store.settings?.configured ?? false"
+      :settings-path="store.settings?.settingsPath ?? ''"
+      @open-settings="settingsApi.showFile()"
+    />
+  </div>
+</template>
+
+<style scoped>
+.reader {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+}
+</style>

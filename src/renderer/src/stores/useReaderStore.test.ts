@@ -1,0 +1,144 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+import { useReaderStore } from './useReaderStore'
+import { bookApi, translateApi, settingsApi } from '@renderer/api'
+import type { AppError, Translation } from '@shared/types'
+
+vi.mock('@renderer/api', () => ({
+  bookApi: { open: vi.fn(), getChapter: vi.fn() },
+  translateApi: { paragraph: vi.fn() },
+  settingsApi: { status: vi.fn(), showFile: vi.fn() }
+}))
+
+const meta = {
+  id: 'b1',
+  title: 'Book',
+  format: 'txt' as const,
+  chapterCount: 2,
+  chapters: [
+    { index: 0, title: 'Ch1', paragraphCount: 3 },
+    { index: 1, title: 'Ch2', paragraphCount: 1 }
+  ]
+}
+const ch1 = {
+  index: 0,
+  title: 'Ch1',
+  paragraphs: [
+    { index: 0, text: 'p0' },
+    { index: 1, text: 'p1' },
+    { index: 2, text: 'p2' }
+  ]
+}
+const ch2 = { index: 1, title: 'Ch2', paragraphs: [{ index: 0, text: 'q0' }] }
+const configured = { configured: true, model: 'm', settingsPath: 'x' }
+const serverError: AppError = { code: 'SERVER', message: 'boom', retryable: true }
+const configError: AppError = { code: 'CONFIG', message: 'bad key', retryable: false }
+
+const okTranslate = async (req: { text: string }): Promise<Translation> => ({
+  translation: `译 ${req.text}`,
+  notes: [],
+  model: 'm',
+  promptVersion: 2
+})
+
+describe('useReaderStore', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setActivePinia(createPinia())
+    vi.mocked(settingsApi.status).mockResolvedValue(configured)
+    vi.mocked(bookApi.open).mockResolvedValue(meta)
+    vi.mocked(bookApi.getChapter).mockImplementation(async (req) =>
+      req.chapterIndex === 0 ? ch1 : ch2
+    )
+    vi.mocked(translateApi.paragraph).mockImplementation(okTranslate)
+  })
+
+  it('openBook：加载设置、打开书、从第 0 段顺序翻译全部段落', async () => {
+    const s = useReaderStore()
+    await s.openBook()
+    expect(s.book?.id).toBe('b1')
+    expect(s.chapter?.paragraphs.length).toBe(3)
+    expect(s.settings?.configured).toBe(true)
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    expect(translateApi.paragraph).toHaveBeenCalledTimes(3)
+    expect(s.translations[0]?.translation).toBe('译 p0')
+    expect(s.states[2]).toBe('ready')
+    expect(s.queueBusy).toBe(false)
+    const calls = vi.mocked(translateApi.paragraph).mock.calls
+    expect(calls[0]?.[0].text).toBe('p0')
+    expect(calls[0]?.[0].prevTail).toBe('')
+    expect(calls[1]?.[0].prevTail).toBe('p0')
+    expect(calls[0]?.[0]).toMatchObject({
+      bookId: 'b1',
+      bookTitle: 'Book',
+      chapterTitle: 'Ch1',
+      paragraphIndex: 0
+    })
+  })
+
+  it('未配置模型时不发请求', async () => {
+    vi.mocked(settingsApi.status).mockResolvedValue({ ...configured, configured: false })
+    const s = useReaderStore()
+    await s.openBook()
+    expect(translateApi.paragraph).not.toHaveBeenCalled()
+    expect(s.settings?.configured).toBe(false)
+    expect(Object.values(s.states)).toEqual(['idle', 'idle', 'idle'])
+  })
+
+  it('取消打开书时不改变状态', async () => {
+    vi.mocked(bookApi.open).mockResolvedValue(null)
+    const s = useReaderStore()
+    await s.openBook()
+    expect(s.book).toBeNull()
+    expect(translateApi.paragraph).not.toHaveBeenCalled()
+  })
+
+  it('单段失败只影响该段，可手动重试', async () => {
+    vi.mocked(translateApi.paragraph).mockRejectedValueOnce(serverError)
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(2))
+    expect(s.states[0]).toBe('error')
+    expect(s.errors[0]?.code).toBe('SERVER')
+    expect(s.banner).toBeNull()
+    await s.retry(0)
+    expect(s.states[0]).toBe('ready')
+    expect(s.done).toBe(3)
+  })
+
+  it('CONFIG 错误停止队列并显示横幅', async () => {
+    vi.mocked(translateApi.paragraph).mockRejectedValue(configError)
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.banner?.code).toBe('CONFIG'))
+    expect(translateApi.paragraph).toHaveBeenCalledTimes(1)
+    expect(s.states[0]).toBe('error')
+    expect(s.states[1]).toBe('idle')
+    await s.retry(1)
+    expect(translateApi.paragraph).toHaveBeenCalledTimes(1)
+  })
+
+  it('切章后旧队列失效、译文清空', async () => {
+    let release: (v: Translation) => void = () => {}
+    vi.mocked(translateApi.paragraph).mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          release = r
+        })
+    )
+    const s = useReaderStore()
+    await s.openBook()
+    await s.next()
+    expect(s.chapterIndex).toBe(1)
+    expect(s.chapter?.title).toBe('Ch2')
+    release({ translation: '迟到的 p0', notes: [], model: 'm', promptVersion: 2 })
+    await Promise.resolve()
+    await vi.waitFor(() => expect(s.done).toBe(1))
+    expect(Object.values(s.translations).map((t) => t.translation)).not.toContain('迟到的 p0')
+    expect(s.translations[0]?.translation).toBe('译 q0')
+    expect(s.canNext).toBe(false)
+    s.prev()
+    await vi.waitFor(() => expect(s.chapter?.title).toBe('Ch1'))
+    expect(s.canPrev).toBe(false)
+  })
+})

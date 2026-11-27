@@ -1,0 +1,52 @@
+/* 字体与尺寸独立于色卡；颜色全部走 [data-palette] 角色变量。改色卡只改这个文件。 */
+:root {
+  --font-en: 'Source Serif 4', Georgia, 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-size-body: 17px;
+  --line-height-body: 1.75;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --toolbar-h: 48px;
+  --statusbar-h: 32px;
+}
+
+/* A 纸上书房（默认）：暖纸底 + 铜棕强调，辅助色为邻近的灰绿 */
+[data-palette='paper'] {
+  --bg: #f6f1e7;
+  --surface: #fbf8f1;
+  --surface-2: #efe8da;
+  --text: #1f1b16;
+  --text-2: #4a433b;
+  --text-3: #9a8f82;
+  --accent: #8b5e34;
+  --accent-soft: rgba(139, 94, 52, 0.12);
+  --accent-2: #4f7a5a;
+  --rule: #e3d9c8;
+  --rule-strong: #cfc2ad;
+  --ok: var(--accent-2);
+  --err: #a0432f;
+  --shadow: 0 1px 2px rgba(31, 27, 22, 0.06);
+}
+
+[data-palette='paper'][data-theme='dark'] {
+  --bg: #161418;
+  --surface: #1d1a20;
+  --surface-2: #26222a;
+  --text: #e9e2d6;
+  --text-2: #bfb5a7;
+  --text-3: #7c7369;
+  --accent: #d4a670;
+  --accent-soft: rgba(212, 166, 112, 0.14);
+  --accent-2: #8fbf9c;
+  --rule: #2f2a33;
+  --rule-strong: #3d3742;
+  --ok: var(--accent-2);
+  --err: #e08a74;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
