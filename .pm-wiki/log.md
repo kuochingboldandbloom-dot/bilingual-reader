@@ -36,3 +36,11 @@
 - 分支收尾（pm-branch-management）：`npm test` 77/77 通过；普通仓库、无远程；用户选择合并 → `feat/bet1-ugly-version` fast-forward 并入 `master`（13786e2），合并后测试通过，功能分支已删除。README 重写为项目说明 + 使用说明。
 - 安全核验（上传 GitHub 前）：`spikes/.env`、`spikes/fixtures/` 均被 .gitignore 忽略；全部历史提交中无 `sk-` 密钥模式；settings.json 不在仓库内。
 - 下一步：用户在 GitHub 新建空仓库 → `git remote add origin` + `git push -u origin master`。
+
+## 2026-11-27 上传 GitHub
+
+- 方案 B（GitHub CLI）：`gh` 2.106.0 便携解压到 `%LOCALAPPDATA%\Programs\gh\bin` 并加入用户 PATH（winget 需管理员弹窗，未用）。设备码登录两次失败原因：① 直连 `github.com/login/oauth/access_token` 超时；② GitHub 授权需 sudo 模式（邮箱验证码）。解法：`gh` 走系统代理 `HTTPS_PROXY=http://127.0.0.1:7890` + 用户完成邮箱验证后授权。已登录 `kuochingboldandbloom-dot`，git 协议 ssh（`~/.ssh/id_ed25519`）。
+- `gh repo create bilingual-reader --private --source=. --remote=origin --push`：仓库 https://github.com/kuochingboldandbloom-dot/bilingual-reader （PRIVATE），`master` 推送成功并跟踪 `origin/master`，本地与远程一致（924fbcc）。
+- 再次核验：仓库内唯一命中 `settings.json` 的是 `.vscode/settings.json`（编辑器格式化配置），无 key、无 fixtures、无 .env。
+- 备注：本机命令行访问 github.com:443 需代理，之后 `gh` 命令一律带 `HTTPS_PROXY`；`git push` 走 SSH 不受影响。
+- 下一步：bet②（按 spec.md 切片表）。
