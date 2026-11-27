@@ -32,3 +32,7 @@
 - 验收素材：`spikes/fixtures/{huckfinn,oldman,lighthouse}.txt` 由 EPUB 导出并保留章节标题行；应用解析结果：Huck Finn 43 章 / 2473 段，老人与海 1 章 / 518 段，到灯塔去 43 章 / 899 段，最长段 ≤ 700。
 - 技能同步：`electron-vue-desktop-dev/references/ui-design.md` §4 tokens 示例改为与 `tokens.css` 一致的 12 角色变量；去掉"序号"。
 - 下一步：用户做 Task 12 的 7 项手工验收 → pm-branch-management 收尾分支。
+- 用户验收反馈并修复：① 注释 term 为整句时撑坏布局（注释改上下两行、允许长词断行、禁止横向滚动；提示词 v3 限 term ≤ 6 词）；② 打开对话框记住上次目录（`settings.lastDir`）；③ 前后章按钮加大 + 「目录」面板可跳任意章（store.goTo）；④ 新增 `启动阅读器.cmd` 双击启动。用户确认"没什么问题"。
+- 分支收尾（pm-branch-management）：`npm test` 77/77 通过；普通仓库、无远程；用户选择合并 → `feat/bet1-ugly-version` fast-forward 并入 `master`（13786e2），合并后测试通过，功能分支已删除。README 重写为项目说明 + 使用说明。
+- 安全核验（上传 GitHub 前）：`spikes/.env`、`spikes/fixtures/` 均被 .gitignore 忽略；全部历史提交中无 `sk-` 密钥模式；settings.json 不在仓库内。
+- 下一步：用户在 GitHub 新建空仓库 → `git remote add origin` + `git push -u origin master`。
