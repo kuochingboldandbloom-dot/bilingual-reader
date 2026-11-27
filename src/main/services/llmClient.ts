@@ -1,0 +1,129 @@
+import type { AppError, LlmSettings, Translation } from '@shared/types'
+import type { TranslateRequest } from '@shared/ipc-contract'
+import { appError, isAppError } from '@shared/errors'
+import { parseTranslation } from '@shared/core/parseTranslation'
+import { PROMPT_VERSION, buildMessages } from '@shared/prompts'
+
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>
+
+export interface LlmCallOptions {
+  baseUrl: string
+  apiKey: string
+  model: string
+  temperature: number
+  timeoutMs: number
+}
+
+export interface LlmDeps {
+  fetch?: FetchLike
+  sleep?: (ms: number) => Promise<void>
+}
+
+export type ChatMessage = { role: 'system' | 'user'; content: string }
+
+const RETRY_DELAYS_MS = [0, 1000, 3000]
+
+/**
+ * 一次 OpenAI 兼容 chat/completions 调用，返回 message.content。
+ * 职责边界：只管 HTTP 与状态码 → 错误码的映射，不重试、不解析内容。
+ */
+export async function chatContent(
+  opts: LlmCallOptions,
+  messages: ChatMessage[],
+  fetchImpl: FetchLike = fetch
+): Promise<string> {
+  if (!opts.apiKey.trim())
+    throw appError('CONFIG', '未配置 API Key，请在 settings.json 中填写 llm.apiKey')
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs)
+
+  let res: Response
+  try {
+    res = await fetchImpl(`${opts.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${opts.apiKey.trim()}`
+      },
+      body: JSON.stringify({
+        model: opts.model,
+        messages,
+        temperature: opts.temperature,
+        max_tokens: 2000,
+        thinking: { type: 'disabled' },
+        response_format: { type: 'json_object' }
+      }),
+      signal: ctrl.signal
+    })
+  } catch (e) {
+    const aborted = ctrl.signal.aborted
+    throw appError(
+      'NETWORK',
+      aborted
+        ? `请求超时（${opts.timeoutMs}ms）`
+        : `网络错误：${e instanceof Error ? e.message : String(e)}`
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (res.status === 401 || res.status === 403)
+    throw appError('CONFIG', `模型配置有误（HTTP ${res.status}）：请检查 apiKey`, res.status)
+  if (res.status === 404)
+    throw appError(
+      'CONFIG',
+      '接口地址或模型名有误（HTTP 404）：请检查 baseUrl 与 model',
+      res.status
+    )
+  if (res.status === 402) throw appError('CONFIG', '账户余额不足（HTTP 402）', res.status)
+  if (res.status === 429) throw appError('RATE_LIMIT', '请求过于频繁（429）', res.status)
+  if (!res.ok) throw appError('SERVER', `模型服务错误（HTTP ${res.status}）`, res.status)
+
+  const content = (await res.json())?.choices?.[0]?.message?.content
+  if (typeof content !== 'string' || !content.trim())
+    throw appError('BAD_OUTPUT', '模型返回了空内容')
+  return content
+}
+
+/** chatContent + 严格 JSON 解析（给需要结构化输出又不走翻译提示词的调用方用） */
+export async function chatJson(
+  opts: LlmCallOptions,
+  messages: ChatMessage[],
+  fetchImpl: FetchLike = fetch
+): Promise<unknown> {
+  const content = await chatContent(opts, messages, fetchImpl)
+  try {
+    return JSON.parse(content) as unknown
+  } catch {
+    throw appError('BAD_OUTPUT', `模型返回的不是 JSON：${content.slice(0, 80)}`)
+  }
+}
+
+/**
+ * 翻译一段。RATE_LIMIT / SERVER / NETWORK 自动重试 2 次（1s、3s）；CONFIG 立即失败。
+ * 内容解析交给 shared/parseTranslation（宽容模式：带围栏或夹带说明文字也能取到 JSON）。
+ */
+export async function translateParagraph(
+  req: TranslateRequest,
+  settings: LlmSettings,
+  deps: LlmDeps = {}
+): Promise<Translation> {
+  const f = deps.fetch ?? fetch
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const messages = buildMessages(req)
+
+  let last: AppError | null = null
+  for (const delay of RETRY_DELAYS_MS) {
+    if (delay > 0) await sleep(delay)
+    try {
+      const content = await chatContent(settings, messages, f)
+      return { ...parseTranslation(content), model: settings.model, promptVersion: PROMPT_VERSION }
+    } catch (e) {
+      if (!isAppError(e)) throw e
+      if (!e.retryable) throw e
+      last = e
+    }
+  }
+  throw last ?? appError('NETWORK', '请求失败')
+}

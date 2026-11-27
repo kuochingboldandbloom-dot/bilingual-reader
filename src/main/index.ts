@@ -1,0 +1,80 @@
+import { app, shell, dialog, BrowserWindow } from 'electron'
+import { join } from 'path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import { createBookService } from './services/bookService'
+import { ensureSettingsFile, loadSettings } from './services/settingsFile'
+import { registerBookHandlers } from './ipc/book'
+import { registerSettingsHandlers } from './ipc/settings'
+import { registerTranslateHandlers } from './ipc/translate'
+
+function createWindow(): void {
+  const mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#f6f1e7',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  mainWindow.on('ready-to-show', () => {
+    mainWindow.show()
+  })
+
+  mainWindow.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+app.whenReady().then(() => {
+  electronApp.setAppUserModelId('com.bilingual-reader')
+
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  const userData = app.getPath('userData')
+  ensureSettingsFile(userData)
+  registerSettingsHandlers(userData)
+
+  const books = createBookService({
+    pickFile: async () => {
+      const win = BrowserWindow.getAllWindows()[0]
+      if (!win) return undefined
+      const picked = await dialog.showOpenDialog(win, {
+        title: '打开书籍',
+        properties: ['openFile'],
+        filters: [{ name: '书籍', extensions: ['txt', 'md'] }]
+      })
+      return picked.canceled ? undefined : picked.filePaths[0]
+    }
+  })
+  registerBookHandlers(books)
+  registerTranslateHandlers(() => loadSettings(userData).llm)
+
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
