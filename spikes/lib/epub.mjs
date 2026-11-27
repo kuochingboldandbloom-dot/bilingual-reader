@@ -86,16 +86,22 @@ function docToBlocks(html) {
 
 export function splitLong(text, maxLen = MAX_PARA) {
   if (text.length <= maxLen) return [text];
-  const sentences = text.match(/[^.!?…”"”)]+[.!?…]+[”"’)]*\s*/g) || [text];
+  // 惰性匹配：每个片段要么到「句末标点 + 闭合引号/括号 + 空白或结尾」，要么到文本末尾。
+  // 关键性质：不跳过任何字符（旧版用排除型字符类，遇到 ")" "”" 会整句吞掉）。
+  const sentences = text.match(/.+?(?:[.!?…]+[”"’)\]]*(?=\s|$)|$)/gs) || [text];
+  const squash = (s) => s.replace(/\s+/g, ' ').trim();
+  if (squash(sentences.join(' ')) !== squash(text)) {
+    // 兜底：按 maxLen 在空格处硬切，宁可切断句子也不能丢字
+    const out = [];
+    for (let i = 0; i < text.length; i += maxLen) out.push(squash(text.slice(i, i + maxLen)));
+    return out;
+  }
   const out = []; let cur = '';
-  for (const s of sentences) { if ((cur + s).length > maxLen && cur) { out.push(cur.trim()); cur = s; } else cur += s; }
-  if (cur.trim()) out.push(cur.trim());
-  // 兜底：700 字内没有句末标点（意识流 / 对话密集）→ 在中间最近的空格处硬切
-  return out.flatMap((piece) => {
-    if (piece.length <= maxLen) return [piece];
-    const cut = piece.lastIndexOf(' ', Math.floor(piece.length / 2));
-    return cut > 0 ? [piece.slice(0, cut), ...splitLong(piece.slice(cut + 1), maxLen)] : [piece];
-  });
+  for (const s of sentences) { const t = squash(s); if (!t) continue; if ((cur + ' ' + t).length > maxLen && cur) { out.push(cur); cur = t; } else cur = cur ? cur + ' ' + t : t; }
+  if (cur) out.push(cur);
+  // 单句本身超长（意识流 / 对话密集，700 字内没有句末标点）→ 在中间最近的空格处硬切
+  const hard = (piece) => piece.length <= maxLen ? [piece] : (() => { const cut = piece.lastIndexOf(' ', Math.floor(piece.length / 2)); return cut > 0 ? [piece.slice(0, cut), ...hard(piece.slice(cut + 1))] : [piece]; })();
+  return out.flatMap(hard);
 }
 
 /** 主入口：返回 { title, chapters:[{index,title,part,kind,paragraphs:[string]}] }，kind: body|front|noncontent */

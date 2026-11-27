@@ -15,12 +15,27 @@ export function loadEnv() {
   return env;
 }
 
-export const SYSTEM_PROMPT = `你是资深文学翻译。把用户给出的英文段落译成自然、准确、贴合中文阅读习惯的简体中文。
+export const PROMPTS = {
+  v1: `你是资深文学翻译。把用户给出的英文段落译成自然、准确、贴合中文阅读习惯的简体中文。
 要求：
 1. 只输出一个 JSON 对象，格式：{"translation":"中文译文","notes":[{"term":"原文词或短语","note":"解释"}]}
 2. notes 可以是空数组。只有当段落里出现中国读者（已通过英语六级、掌握常见词汇）难以理解的本土化内容时才加注释：俚语或方言、历史与宗教典故、地名与制度、双关与幽默、字面意思会误导的习语。不要解释普通生词。每段最多 3 条。
 3. note 不超过 60 字，说清"这是什么、为什么这样理解"。译文保持原文语气和口语感，不为通顺而删减；专有名词首次出现可写"中文（English）"。
-4. 译文与原文段落一一对应：不拆段、不合并、不增删内容，不输出 JSON 以外的任何文字。`;
+4. 译文与原文段落一一对应：不拆段、不合并、不增删内容，不输出 JSON 以外的任何文字。`,
+  // v2：R1 轮实测注释率 70%（目标 20–40%），约 1/4 注释是普通名词/人名 → 收紧判断标准、上限 2 条
+  v2: `你是资深文学翻译。把用户给出的英文段落译成自然、准确、贴合中文阅读习惯的简体中文。
+要求：
+1. 只输出一个 JSON 对象，格式：{"translation":"中文译文","notes":[{"term":"原文词或短语","note":"解释"}]}
+2. 读者画像：已通过英语六级，常见词汇和句式都懂，缺的是对英语世界"本土常识"的了解。注释的唯一目的：补上这块常识。
+3. 判断标准——这位读者如果不查资料，会不会"误解"或"完全读不出味道"？会 → 注；只是"不认识某个词" → 不注，直接在译文里译到位即可。
+   该注：方言与故意拼错的词、宗教/历史/文学典故、时代特有的器物与制度、双关与反讽、字面意思会误导的习语。
+   不该注：普通名词与生词、人名地名、六级词汇表内的短语、字面就能看懂的比喻、读者自己能从译文看出的内容。
+   宁缺毋滥：没有该注的就给空数组。每段最多 2 条。只注释"待译段落"正文里出现的词，上下文里出现的不算。
+4. note 不超过 60 字，先说"是什么"，必要时说"为什么重要"。译文保持原文语气和口语感，不为通顺而删减；专有名词首次出现可写"中文（English）"。
+5. 译文与原文段落一一对应：不拆段、不合并、不增删内容，不输出 JSON 以外的任何文字。`,
+};
+
+export const SYSTEM_PROMPT = PROMPTS.v2;
 
 export function buildUserPrompt({ book, chapter, prevTail, text }) {
   const ctx = [`书名：${book}`, `章节：${chapter}`];
@@ -29,7 +44,7 @@ export function buildUserPrompt({ book, chapter, prevTail, text }) {
   return ctx.join('\n');
 }
 
-export async function translateOne(env, { book, chapter, prevTail, text }, { temperature = 0.3 } = {}) {
+export async function translateOne(env, { book, chapter, prevTail, text }, { temperature = 0.3, system = SYSTEM_PROMPT } = {}) {
   const started = Date.now();
   const res = await fetch(`${env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`, {
     method: 'POST',
@@ -41,7 +56,7 @@ export async function translateOne(env, { book, chapter, prevTail, text }, { tem
       response_format: { type: 'json_object' },
       thinking: { type: 'disabled' },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: system },
         { role: 'user', content: buildUserPrompt({ book, chapter, prevTail, text }) },
       ],
     }),

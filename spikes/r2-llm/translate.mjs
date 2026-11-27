@@ -2,8 +2,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { extractChapters } from '../lib/epub.mjs';
-import { loadEnv, translateOne, parseResult, pool, pct, SPIKES_DIR } from '../lib/llm.mjs';
+import { loadEnv, translateOne, parseResult, pool, pct, SPIKES_DIR, PROMPTS } from '../lib/llm.mjs';
 
+const VER = process.argv[2] || 'v2';
 const env = loadEnv();
 if (!env?.DEEPSEEK_API_KEY || env.DEEPSEEK_API_KEY.startsWith('sk-在这里')) { console.error('未找到 spikes/.env 或 key 未填入：请复制 .env.example 为 .env 并填入 DEEPSEEK_API_KEY'); process.exit(1); }
 
@@ -20,9 +21,9 @@ for (const s of SETS) {
   if (!ch) { console.error(`找不到章节 ${s.chapter} in ${s.file}`); continue; }
   ch.paragraphs.slice(0, s.take).forEach((text, i) => tasks.push({ book: book.title, chapter: ch.title, prevTail: ch.paragraphs[i - 1]?.slice(-200), text }));
 }
-console.log(`样本 ${tasks.length} 段，并发 2，模型 ${env.DEEPSEEK_MODEL || 'deepseek-flash'}`);
+console.log(`样本 ${tasks.length} 段，并发 2，模型 ${env.DEEPSEEK_MODEL || 'deepseek-flash'}，提示词 ${VER}`);
 const t0 = Date.now();
-const results = await pool(tasks, 2, async (t) => ({ ...t, ...(await translateOne(env, t).catch((e) => ({ ok: false, latencyMs: 0, error: String(e) }))) }));
+const results = await pool(tasks, 2, async (t) => ({ ...t, ...(await translateOne(env, t, { system: PROMPTS[VER] }).catch((e) => ({ ok: false, latencyMs: 0, error: String(e) }))) }));
 const wall = Date.now() - t0;
 
 const rows = results.map((r) => {
@@ -34,6 +35,9 @@ const okRows = rows.filter((r) => r.ok);
 const jsonStrict = rows.filter((r) => r.jsonOk).length;
 const oneToOne = rows.filter((r) => r.ok && r.translation && r.breaks === 0).length;
 const withNotes = rows.filter((r) => r.notes.length > 0).length;
+const terms = rows.flatMap((r) => r.notes.map((n) => (n.term || '').toLowerCase()));
+const dupTerms = [...new Set(terms.filter((t, i) => terms.indexOf(t) !== i))];
+const perBook = [...new Set(rows.map((r) => r.book))].map((b) => { const rs = rows.filter((r) => r.book === b); return `${b.slice(0, 14)} ${Math.round((rs.filter((r) => r.notes.length).length / rs.length) * 100)}%`; });
 const lat = okRows.map((r) => r.latencyMs);
 const tin = okRows.reduce((a, r) => a + (r.usage?.prompt_tokens || 0), 0), tout = okRows.reduce((a, r) => a + (r.usage?.completion_tokens || 0), 0);
 const costPeak = (tin / 1e6) * 2 + (tout / 1e6) * 8, costOff = (tin / 1e6) * 1 + (tout / 1e6) * 4;
@@ -44,7 +48,8 @@ md += `| 指标 | 结果 | 目标 | 判定 |\n|---|---|---|---|\n`;
 md += `| 请求成功率 | ${okRows.length}/${rows.length} | 100% | ${okRows.length === rows.length ? '✅' : '❌'} |\n`;
 md += `| 严格 JSON 合法率 | ${jsonStrict}/${rows.length} | ≥ 97% | ${jsonStrict / rows.length >= 0.97 ? '✅' : '⚠️ 需兜底解析'} |\n`;
 md += `| 段落 1:1（有译文且未拆段） | ${oneToOne}/${rows.length} | 100% | ${oneToOne === rows.length ? '✅' : '❌'} |\n`;
-md += `| 带注释的段落占比 | ${Math.round((withNotes / rows.length) * 100)}% | 20–40% | ${withNotes / rows.length >= 0.2 && withNotes / rows.length <= 0.4 ? '✅' : '⚠️ 人工看样本判断是否过度/不足'} |\n`;
+md += `| 带注释的段落占比 | ${Math.round((withNotes / rows.length) * 100)}%（分书：${perBook.join('；')}） | 20–40% | ${withNotes / rows.length >= 0.2 && withNotes / rows.length <= 0.4 ? '✅' : '⚠️ 人工看样本判断是否过度/不足'} |\n`;
+md += `| 注释总数 / 均每段 | ${rows.reduce((a, r) => a + r.notes.length, 0)} / ${(rows.reduce((a, r) => a + r.notes.length, 0) / rows.length).toFixed(2)} | — | 跨段重复词：${dupTerms.length ? dupTerms.join('、') : '无'} |\n`;
 md += `| 单段延迟 p50 / p90 | ${pct(lat, 0.5)}ms / ${pct(lat, 0.9)}ms | p50 ≤ 5000ms | ${pct(lat, 0.5) <= 5000 ? '✅' : '❌'} |\n`;
 md += `| 吞吐（并发 2） | ${(rows.length / (wall / 60000)).toFixed(1)} 段/分钟 | — | — |\n`;
 md += `| 中文字数 / 英文词 均值 | ${ratio.toFixed(2)} | 1.5–2.2 | ${ratio >= 1.5 && ratio <= 2.2 ? '✅' : '⚠️ 可能漏译或增译'} |\n`;
@@ -58,7 +63,7 @@ rows.forEach((r, i) => {
   md += r.notes.length ? r.notes.map((n) => `- 📌 **${n.term}**：${n.note}`).join('\n') + '\n\n' : `（无注释）\n\n`;
 });
 mkdirSync(join(SPIKES_DIR, 'r2-llm', 'out'), { recursive: true });
-writeFileSync(join(SPIKES_DIR, 'r2-llm', 'out', 'r2-samples.json'), JSON.stringify(rows, null, 2));
-writeFileSync(join(SPIKES_DIR, 'r2-llm', 'out', 'r2-report.md'), md);
+writeFileSync(join(SPIKES_DIR, 'r2-llm', 'out', `r2-samples-${VER}.json`), JSON.stringify(rows, null, 2));
+writeFileSync(join(SPIKES_DIR, 'r2-llm', 'out', `r2-report-${VER}.md`), md);
 console.log(md.split('## 逐段样本')[0]);
-console.log('→', join(SPIKES_DIR, 'r2-llm', 'out', 'r2-report.md'));
+console.log('→', join(SPIKES_DIR, 'r2-llm', 'out', `r2-report-${VER}.md`));

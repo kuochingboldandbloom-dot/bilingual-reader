@@ -13,3 +13,6 @@
 - DeepSeek 核实：模型名改为 `deepseek-flash`，补价格与关闭 thinking；同步设计文档、mockup、技能 llm-integration.md。
 - spike R1 完成（`spikes/r1-epub/inspect.mjs`，3 本真实 EPUB）：3/3 章节边界与目录一致，判定通过。结论 `spikes/r1-epub/RESULT.md`：目录驱动切章、空目录退路、>700 字按句切、目录页过滤、版权页归前言；决策自写解析器（参考实现 `spikes/lib/epub.mjs`）。PRD 升 v1.2（FR-02 / FR-15 / §4 / §5），设计文档 §14 R1 标记通过、§18 删除库选型。
 - 待办：用户把 DeepSeek key 写入 `spikes/.env`（模板 `.env.example`）→ 跑 `npm run r2`、`npm run r3`。
+- spike R2/R3 完成（deepseek-flash）。R2：74/74 严格 JSON 与 1:1，提示词 v1→v2 注释有用率 75%→85%、重复 2→0；"注释占比 20–40%"目标作废，改为"有用率 ≥ 70% + 书内去重"。R3：72 段并发 2/4/8 → 60/31/15 秒零限流，默认并发改 4，首段目标 5 秒→1 秒。结论见 `spikes/r2-llm/RESULT.md`、`spikes/r3-speed/RESULT.md`。
+- 修复解析层按句切分丢字的 bug（排除型正则遇 ) " ” 整句吞掉）；改为无丢失匹配 + `spikes/lib/selftest.mjs` 不变量自检。设计文档 §14 记为正式代码必带测试。
+- PRD 升 v1.3；设计文档 §14/§17/§18 更新。spike 阶段（检查点 1）通过：R1/R2/R3 全部 ✅，EPUB 保留，进入技术规格与实施计划 → bet①。
