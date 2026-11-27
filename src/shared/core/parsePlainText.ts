@@ -90,8 +90,34 @@ function splitByBlankLines(lines: string[]): Section[] {
   return sections
 }
 
+/**
+ * 目录页过滤：书前若连续 ≥ 5 个标题行、且相邻标题之间只有 ≤ 3 行短行（≤ 40 字符，如 "Time Passes"），
+ * 这一段就是出版社目录而不是正文，整段删掉。正文第一章后面一定跟着长段落，所以扫描到那里就停。
+ */
+function stripTocBlock(lines: string[], format: Format): string[] {
+  const idx: number[] = []
+  lines.forEach((l, i) => {
+    if (isHeading(l, format)) idx.push(i)
+  })
+  if (idx.length < 6 || idx[0] > 150) return lines
+  let run = 1
+  for (let k = 1; k < idx.length; k++) {
+    const between = lines.slice(idx[k - 1] + 1, idx[k]).filter((l) => l.trim())
+    if (between.length <= 3 && between.every((l) => l.trim().length <= 40)) run++
+    else break
+  }
+  if (run < 5) return lines
+  // run 个标题里最后一个可能已经是正文第一章：正文标题后第一个非空行就是长段落；
+  // 目录项后面先跟的是 "About the Author" 之类的短行，再往后才是出版社前言 → 仍是目录，只删到第一个非空行为止
+  const last = idx[run - 1]
+  const firstText = lines.findIndex((l, i) => i > last && l.trim())
+  const hasBody = firstText !== -1 && lines[firstText].trim().length > 40
+  const end = hasBody ? last : firstText === -1 ? (idx[run] ?? lines.length) : firstText
+  return [...lines.slice(0, idx[0]), ...lines.slice(end)]
+}
+
 export function parsePlainText(raw: string, format: Format): Chapter[] {
-  const lines = normalizeNewlines(stripBom(raw)).split('\n')
+  const lines = stripTocBlock(normalizeNewlines(stripBom(raw)).split('\n'), format)
 
   // 1. 标题切章
   let sections: Section[] = []

@@ -19,3 +19,16 @@
 - 技术规格 `docs/prototype/bet1-ugly-version/spec.md`：全局契约（类型 / IPC 结果包 / 目录边界 / 色卡变量）+ bet①–⑤ 切片表；IPC 改为结果包（决策 `decisions/ipc-result-envelope.md`）。
 - 实施计划 `docs/prototype/bet1-ugly-version/plan.md`：13 个 Task（Task 0–12），每步带完整代码与测试，GREEN 阶段写真实最小实现而非 stub（偏差已在计划头部说明）；决策 `decisions/bet1-sequential-queue.md`。
 - 下一步：pm-executing-plans 逐 Task 执行 bet①；Task 8 后用户在 settings.json 填 key；Task 12 做 7 项手工验收。
+- bet① Task 0–12 代码全部完成（分支 `feat/bet1-ugly-version`，提交 5dd514c / 8e223c8 / b457d82 / bda3ec5）。`npm run qa` 全绿：typecheck + lint + `lint:arch ok (35 files)` + 75 个测试。
+- 执行中相对计划的偏差与修正（均已回写代码）：
+  - 脚手架：交互式 `npm create @quick-start/electron` 在本环境挂起，改用 `npm pack @quick-start/create-electron` 解包模板；npm 10.9.8 arborist 解析 vitest peer 集崩溃（`edgesOut`），用 `--legacy-peer-deps` 绕过。
+  - `parsePlainText`：① 全大写 `CHAPTER I` 未识别；② 只有一个标题时错误退回"按空行分节"（标题被当正文），改为仅无标题时退路；③ 移植 R1 的目录页过滤规则（连续 ≥5 个标题、标题间只有短行 → 目录；目录项后第一个非空行不是长段落则仍是目录项）。
+  - `llmClient`：拆成 `chatContent`（单次 HTTP + 状态码→错误码）、`chatJson`（严格 JSON）、`translateParagraph`（重试 1s/3s + 宽容解析）三层，404 归 CONFIG。
+  - `useReaderStore`：计划的 `translateOne` 在 await 后不校验 token（切章后迟到结果会写回），已修；`states` 加载章节时初始化为全 `idle`；CONFIG 错误时 `queueBusy=false`。计划测试"切章后 translations[0] 为 undefined"断言本身不对（新队列已合法填充），改为断言"迟到结果未写入"。
+  - 主进程：对话框只在一处（`index.ts` 注入 `pickFile`），`ipc/book.ts` 只调 `openByDialog()`。
+  - eslint 忽略 `spikes/** docs/** scripts/**`（研究脚本与 Node 脚本不受 TS 规则约束）。
+- 冒烟：`npm run dev` 启动正常，渲染页 HTTP 200，`%APPDATA%\bilingual-reader\settings.json` 自动生成；用户 key 已从 `spikes/.env` 复制进去（未打印）。
+- 端到端：用应用代码对《哈克贝利·费恩》第一章第一段真实调用 deepseek-flash，3.0 秒返回，译文 + 2 条注释（stretchers / the widow）解析正确。
+- 验收素材：`spikes/fixtures/{huckfinn,oldman,lighthouse}.txt` 由 EPUB 导出并保留章节标题行；应用解析结果：Huck Finn 43 章 / 2473 段，老人与海 1 章 / 518 段，到灯塔去 43 章 / 899 段，最长段 ≤ 700。
+- 技能同步：`electron-vue-desktop-dev/references/ui-design.md` §4 tokens 示例改为与 `tokens.css` 一致的 12 角色变量；去掉"序号"。
+- 下一步：用户做 Task 12 的 7 项手工验收 → pm-branch-management 收尾分支。

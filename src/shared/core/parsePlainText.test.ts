@@ -48,6 +48,98 @@ describe('parsePlainText · TXT', () => {
     expect(chapters[0].paragraphs.map((p) => p.index)).toEqual(texts.map((_, i) => i))
     expect(texts.every((t) => t.length <= 700)).toBe(true)
   })
+
+  it('书前的出版社目录页被过滤，不会变成一堆只有 1 段的"章"', () => {
+    const toc = [
+      'Book Title',
+      '',
+      'Chapter 1',
+      '',
+      'Chapter 2',
+      '',
+      'Chapter 3',
+      '',
+      'Part Two',
+      '',
+      'Chapter 4',
+      '',
+      'Chapter 5',
+      '',
+      'Chapter 6',
+      '',
+      'About the Author'
+    ]
+    const raw = [
+      ...toc,
+      '',
+      'Chapter 1',
+      '',
+      'Real body paragraph that is long enough to be a real paragraph of the novel. '.repeat(2)
+    ].join('\n')
+    const chapters = parsePlainText(raw, 'txt')
+    expect(chapters.map((c) => c.title)).toEqual(['前言', 'Chapter 1'])
+    expect(chapters[1].paragraphs).toHaveLength(1)
+    expect(chapters[0].paragraphs.map((p) => p.text)).toEqual(['Book Title'])
+  })
+
+  it('目录之后是出版社前言再才是正文：前言保留，归入「前言」', () => {
+    const toc = [
+      'Book Title',
+      '',
+      'Chapter 1',
+      '',
+      'Chapter 2',
+      '',
+      'Chapter 3',
+      '',
+      'Chapter 4',
+      '',
+      'Chapter 5',
+      '',
+      'Chapter 6'
+    ]
+    const foreword =
+      'One of the most important works of art of the twentieth century, this is a long publisher foreword paragraph. '
+    const raw = [
+      ...toc,
+      '',
+      'eForeword',
+      '',
+      foreword,
+      '',
+      'Chapter 1',
+      '',
+      'Real body paragraph that is long enough to be a real paragraph of the novel. '
+    ].join('\n')
+    const chapters = parsePlainText(raw, 'txt')
+    expect(chapters.map((c) => c.title)).toEqual(['前言', 'Chapter 1'])
+    expect(chapters[0].paragraphs.map((p) => p.text)).toEqual([
+      'Book Title',
+      'eForeword',
+      foreword.trim()
+    ])
+  })
+
+  it('正常章节（每个标题后都有正文）不会被当成目录', () => {
+    const raw = [
+      'Chapter 1',
+      '',
+      'Body one is a normal paragraph.',
+      '',
+      'Chapter 2',
+      '',
+      'Body two is a normal paragraph.',
+      '',
+      'Chapter 3',
+      '',
+      'Body three.'
+    ].join('\n')
+    expect(parsePlainText(raw, 'txt').map((c) => c.title)).toEqual([
+      'Chapter 1',
+      'Chapter 2',
+      'Chapter 3'
+    ])
+  })
 })
 
 describe('parsePlainText · MD', () => {
