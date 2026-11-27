@@ -56,6 +56,8 @@ export interface LlmSettings {
 
 export interface Settings {
   llm: LlmSettings
+  /** 上次打开书籍的目录，供文件对话框作为起始路径 */
+  lastDir?: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {

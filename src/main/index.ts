@@ -3,7 +3,12 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { createBookService } from './services/bookService'
-import { ensureSettingsFile, loadSettings } from './services/settingsFile'
+import {
+  ensureSettingsFile,
+  lastDirOf,
+  loadSettings,
+  rememberLastDir
+} from './services/settingsFile'
 import { registerBookHandlers } from './ipc/book'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerTranslateHandlers } from './ipc/translate'
@@ -57,10 +62,13 @@ app.whenReady().then(() => {
       if (!win) return undefined
       const picked = await dialog.showOpenDialog(win, {
         title: '打开书籍',
+        defaultPath: lastDirOf(loadSettings(userData)),
         properties: ['openFile'],
         filters: [{ name: '书籍', extensions: ['txt', 'md'] }]
       })
-      return picked.canceled ? undefined : picked.filePaths[0]
+      const file = picked.canceled ? undefined : picked.filePaths[0]
+      if (file) rememberLastDir(userData, file)
+      return file
     }
   })
   registerBookHandlers(books)

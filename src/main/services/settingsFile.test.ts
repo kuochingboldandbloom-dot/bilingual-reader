@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadSettings, ensureSettingsFile } from './settingsFile'
+import { lastDirOf, loadSettings, rememberLastDir, ensureSettingsFile } from './settingsFile'
 
 let dir: string
 beforeEach(() => {
@@ -35,5 +35,17 @@ describe('settingsFile', () => {
   it('文件损坏时回退默认值', () => {
     writeFileSync(join(dir, 'settings.json'), '{not json')
     expect(loadSettings(dir).llm.model).toBe('deepseek-flash')
+  })
+
+  it('rememberLastDir 只改 lastDir，保留 apiKey', () => {
+    ensureSettingsFile(dir)
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ llm: { apiKey: 'sk-keep' } }))
+    rememberLastDir(dir, join(dir, 'books', 'a.txt'))
+    const s = loadSettings(dir)
+    expect(s.llm.apiKey).toBe('sk-keep')
+    expect(s.lastDir).toBe(join(dir, 'books'))
+    expect(lastDirOf(s)).toBeUndefined() // 目录不存在时不作为对话框起始路径
+    rememberLastDir(dir, join(dir, 'a.txt'))
+    expect(lastDirOf(loadSettings(dir))).toBe(dir)
   })
 })

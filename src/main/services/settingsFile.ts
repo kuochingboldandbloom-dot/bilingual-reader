@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/types'
 
 const FILE = 'settings.json'
@@ -17,8 +17,32 @@ export function ensureSettingsFile(userDataPath: string): string {
 export function loadSettings(userDataPath: string): Settings {
   try {
     const raw = JSON.parse(readFileSync(settingsPath(userDataPath), 'utf8')) as Partial<Settings>
-    return { llm: { ...DEFAULT_SETTINGS.llm, ...(raw.llm ?? {}) } }
+    return {
+      llm: { ...DEFAULT_SETTINGS.llm, ...(raw.llm ?? {}) },
+      ...(typeof raw.lastDir === 'string' && raw.lastDir ? { lastDir: raw.lastDir } : {})
+    }
   } catch {
     return { llm: { ...DEFAULT_SETTINGS.llm } }
   }
+}
+
+/** 只改 lastDir，其余字段（尤其 apiKey）原样保留；返回上次目录（没有则 undefined） */
+export function rememberLastDir(userDataPath: string, filePath: string): void {
+  let raw: Record<string, unknown>
+  try {
+    raw = JSON.parse(readFileSync(settingsPath(userDataPath), 'utf8')) as Record<string, unknown>
+  } catch {
+    raw = { ...DEFAULT_SETTINGS }
+  }
+  const dir = dirname(filePath)
+  if (raw.lastDir === dir) return
+  writeFileSync(
+    settingsPath(userDataPath),
+    JSON.stringify({ ...raw, lastDir: dir }, null, 2) + '\n',
+    'utf8'
+  )
+}
+
+export function lastDirOf(settings: Settings): string | undefined {
+  return settings.lastDir && existsSync(settings.lastDir) ? settings.lastDir : undefined
 }
