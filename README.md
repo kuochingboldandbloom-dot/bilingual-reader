@@ -4,11 +4,12 @@
 
 ## 当前阶段
 
-- [x] 需求探索与设计：`docs/pm/specs/2026-11-27-bilingual-reader-design.md`
-- [x] PRD：`docs/pm/prds/2026-11-27-bilingual-reader-prd.md`
+- [x] 需求探索与设计：`docs/pm/specs/2026-11-27-bilingual-reader-design.md`（含 Shape Up 校准：预算、核心与砍单、spike、切片、熔断、成功标准）
+- [x] PRD：`docs/pm/prds/2026-11-27-bilingual-reader-prd.md`（v1.1：移出技术细节、补成功标准）
+- [ ] 阅读页静态 mockup 过目
+- [ ] spike R1–R3（EPUB 切分 / LLM 输出稳定性 / 并发与耗时）
 - [ ] 技术规格 / 实施计划（pm-writing-plans）
-- [ ] 脚手架与骨架代码（electron-vue-desktop-dev）
-- [ ] 打包 Windows 安装包
+- [ ] bet① 丑版本 → ② 流水线 → ③ 设置 → ④ EPUB → ⑤ 打包
 
 ## 已确认的关键决策
 
@@ -16,9 +17,10 @@
 |------|------|
 | 技术栈 | Electron + Vue 3 + TypeScript（electron-vite 6） |
 | 段落对齐 | 成对行式布局 |
-| 翻译触发 | 打开章节自动逐段翻译（并发 2） |
+| 翻译触发 | 打开章节自动逐段翻译（默认并发 2） |
 | 书籍格式 | EPUB / TXT / Markdown，用户自行导入 |
 | 模型接入 | OpenAI 兼容接口，baseUrl / model / apiKey 可配 |
+| 首版预算 | 20 个晚间，按 5 个 bet 推进，熔断点在第 3 / 8 / 14 晚 |
 
 ## 指导技能
 

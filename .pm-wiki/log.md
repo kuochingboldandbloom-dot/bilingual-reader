@@ -6,4 +6,5 @@
 - 产出设计文档 `docs/pm/specs/2026-11-27-bilingual-reader-design.md`。
 - 产出 PRD `docs/pm/prds/2026-11-27-bilingual-reader-prd.md`，共 27 条 FR（P0 17 条）。
 - 功能需求摘要写入 `.pm-wiki/requirements/bilingual-reader.md`。
-- 下一步：用户评审 PRD → 技术规格与实施计划（pm-writing-plans）→ 脚手架。
+- 按 Shape Up 校准：设计文档新增第 12–18 节（投入预算 20 晚、核心与砍单顺序、3 个 spike、5 个 bet、熔断点、成功标准、技术未知清单）；PRD 升 v1.1：移出技术实现细节、固定值改默认目标值、新增 1.4 预算与第 6 节成功标准。
+- 下一步：阅读页静态 mockup → spike R1–R3 → 技术规格与实施计划（pm-writing-plans）→ bet①。
