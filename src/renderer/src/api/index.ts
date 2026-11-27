@@ -1,5 +1,5 @@
-import type { ChapterRequest, TranslateRequest } from '@shared/ipc-contract'
-import type { BookMeta, Chapter, SettingsStatus, Translation } from '@shared/types'
+import type { ChapterRequest, TranslateRequest, TranslateResult } from '@shared/ipc-contract'
+import type { BookMeta, Chapter, SettingsStatus } from '@shared/types'
 import { unwrap } from './guard'
 
 export const bookApi = {
@@ -8,7 +8,7 @@ export const bookApi = {
 }
 
 export const translateApi = {
-  paragraph: (req: TranslateRequest): Promise<Translation> =>
+  paragraph: (req: TranslateRequest): Promise<TranslateResult> =>
     unwrap(window.api.translate.paragraph(req))
 }
 

@@ -1,5 +1,8 @@
 import type { BookMeta, Chapter, Result, SettingsStatus, Translation } from './types'
 
+/** translate:paragraph 的出参；cached=true 表示来自本地缓存、未调用模型 */
+export type TranslateResult = Translation & { cached: boolean }
+
 export const IPC = {
   DIALOG_OPEN_BOOK: 'dialog:openBook',
   BOOK_GET_CHAPTER: 'book:getChapter',
@@ -31,7 +34,7 @@ export interface AppApi {
     getChapter: (req: ChapterRequest) => Promise<Result<Chapter>>
   }
   translate: {
-    paragraph: (req: TranslateRequest) => Promise<Result<Translation>>
+    paragraph: (req: TranslateRequest) => Promise<Result<TranslateResult>>
   }
   settings: {
     status: () => Promise<Result<SettingsStatus>>

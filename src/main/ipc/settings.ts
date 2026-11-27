@@ -10,6 +10,7 @@ export function registerSettingsHandlers(userDataPath: string): void {
       return {
         configured: llm.apiKey.trim().length > 0,
         model: llm.model,
+        concurrency: llm.concurrency,
         settingsPath: settingsPath(userDataPath)
       }
     })

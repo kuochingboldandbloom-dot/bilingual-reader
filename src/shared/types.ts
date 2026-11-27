@@ -75,6 +75,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface SettingsStatus {
   configured: boolean
   model: string
+  /** 队列并发数（1–8），渲染进程据此开 worker */
+  concurrency: number
   settingsPath: string
 }
 
