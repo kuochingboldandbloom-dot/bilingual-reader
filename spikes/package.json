@@ -1,0 +1,15 @@
+{
+  "name": "bilingual-reader-spikes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "r1": "node r1-epub/inspect.mjs",
+    "r2": "node r2-llm/translate.mjs",
+    "r3": "node r3-speed/measure.mjs"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5",
+    "fflate": "^0.8",
+    "node-html-parser": "^7"
+  }
+}

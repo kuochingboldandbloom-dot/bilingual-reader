@@ -3,3 +3,7 @@ out/
 dist/
 .eslintcache
 *.local
+spikes/fixtures/
+spikes/**/node_modules/
+spikes/**/.env
+spikes/**/out/*.json

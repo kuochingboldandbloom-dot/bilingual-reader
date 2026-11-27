@@ -10,3 +10,6 @@
 - 下一步：阅读页静态 mockup → spike R1–R3 → 技术规格与实施计划（pm-writing-plans）→ bet①。
 - 界面先行：产出阅读页静态 mockup `docs/mockups/reader-v1.html`（浅/深主题、字号、目录折叠可操作）及 UI Spec `reader-v1-ui-spec.md`，视觉方向「纸上书房」。待用户过目。
 - 用户评审通过：注释形式保留、气质认可；去段号；新增色卡组机制（FR-28，P1，预算 ≤ 1 晚）：12 个角色变量 × 3 套（纸上书房 / 青黛 / 松烟），对照页 `docs/mockups/palettes.html`。决策写入 `.pm-wiki/decisions/ui-visual-direction.md`；色卡角色与配色关系同步进开发技能 `electron-vue-desktop-dev/references/ui-design.md`。
+- DeepSeek 核实：模型名改为 `deepseek-flash`，补价格与关闭 thinking；同步设计文档、mockup、技能 llm-integration.md。
+- spike R1 完成（`spikes/r1-epub/inspect.mjs`，3 本真实 EPUB）：3/3 章节边界与目录一致，判定通过。结论 `spikes/r1-epub/RESULT.md`：目录驱动切章、空目录退路、>700 字按句切、目录页过滤、版权页归前言；决策自写解析器（参考实现 `spikes/lib/epub.mjs`）。PRD 升 v1.2（FR-02 / FR-15 / §4 / §5），设计文档 §14 R1 标记通过、§18 删除库选型。
+- 待办：用户把 DeepSeek key 写入 `spikes/.env`（模板 `.env.example`）→ 跑 `npm run r2`、`npm run r3`。
