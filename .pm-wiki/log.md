@@ -44,3 +44,12 @@
 - 再次核验：仓库内唯一命中 `settings.json` 的是 `.vscode/settings.json`（编辑器格式化配置），无 key、无 fixtures、无 .env。
 - 备注：本机命令行访问 github.com:443 需代理，之后 `gh` 命令一律带 `HTTPS_PROXY`；`git push` 走 SSH 不受影响。
 - 下一步：bet②（按 spec.md 切片表）。
+
+## 2026-11-27 bet②「流水线」
+
+- 计划 `docs/prototype/bet2-pipeline/plan.md`（Task 0–7），执行分支 `feat/bet2-pipeline`。三个设计决定：缓存钥匙 = sha256(提示词版本 + 模型 + 完整用户提示词)；注释去重在渲染时按「章 → 段」顺序做、不写回缓存（`decisions/bet2-dedup-at-render.md`）；并发 worker 池放渲染进程，数量 = `settings.llm.concurrency`（夹到 1–8）。
+- 新增：`shared/core/concurrency.ts`（clampConcurrency）、`shared/core/notes.ts`（filterNewNotes）、`main/services/translationCache.ts`（钥匙 + 单 JSON 延迟落盘）、`main/ipc/translate.ts` 的 `translateWithCache`。契约：`TranslateResult = Translation & { cached }`、`SettingsStatus.concurrency`。
+- store：`translateAll` 改 worker 池；新增 `cachedCount` / `allTranslations` / computed `visible`；CONFIG 错误时把其他 worker 脚下的 loading 收回 idle。StatusBar 显示「缓存 n」。
+- 与计划的偏差：① Task 1 改契约后 store 旧测试类型报错，把 Task 5 的 fixture 类型对齐提前到 Task 3 做，保证每个 Task 提交都 qa 全绿；② 两条新测试断言写错（p2 两条注释都已出现过应为空；换书后新书译文立刻填入，不能断言为空），改断言不改实现；③ `entries` 该用 const（lint 报错）。
+- `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (39 files)` + 99 个测试全绿。
+- 顺手修正 README 路线图：EPUB 按规格归 bet④（书架一起做），原表误写在 bet②。

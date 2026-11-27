@@ -106,8 +106,8 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 |------|------|------|------|
 | `dialog:openBook` | — | `BookMeta \| null`（用户取消返回 null） | 主进程弹对话框（过滤器 txt/md），解析并缓存到内存 |
 | `book:getChapter` | `{ bookId, chapterIndex }` | `Chapter` | 越界 → `AppError{code:'FILE_UNREADABLE'}` |
-| `translate:paragraph` | `TranslateRequest` | `Translation` | 主进程查设置 → 调 LLM；错误抛 `AppError` |
-| `settings:status` | — | `SettingsStatus` | bet③ 扩展为 get/set |
+| `translate:paragraph` | `TranslateRequest` | `TranslateResult`（= `Translation & { cached: boolean }`） | 主进程查设置 → 查缓存 → 命中返回（`cached: true`）/ 未命中调 LLM 并写缓存；错误抛 `AppError`（bet②） |
+| `settings:status` | — | `SettingsStatus`（bet② 起含 `concurrency`） | bet③ 扩展为 get/set |
 | `settings:showFile` | — | `void` | 在资源管理器中显示 settings.json（bet① 的"去设置"） |
 
 ```ts
@@ -215,22 +215,34 @@ Electron 的 `dialog` 由 `main/ipc` 注入（`pickFile`），服务本身不 im
 ```
 `bookId = sha256(filePath).slice(0, 16)`（稳定可复现，bet④ 进度记忆按它存）。解析异常 → `FILE_UNREADABLE`；正文为 0 段 → `FILE_EMPTY`。
 
+### 5.4 `translationCache.ts`（bet②）
+```ts
+export interface CacheEntry { translation: string; notes: Note[]; model: string; promptVersion: number }
+export interface TranslationCache { get(key): CacheEntry | undefined; set(key, entry): void; flush(): void; stats(): { count } }
+export function cacheKey(req: PromptInput, model: string): string   // sha256(PROMPT_VERSION + '\n' + model + '\n' + buildUserPrompt(req))
+export function createTranslationCache(filePath: string): TranslationCache
+```
+文件 `userData/cache/translations.json`，形状 `{ version: 1, entries: Record<key, CacheEntry> }`。内存为主，`set` 后 300 ms 合并落盘，`app.on('will-quit')` 时 `flush()`。文件缺失 / 损坏 / 条目形状不对一律按未命中处理，不抛错。缓存里存模型返回的**原始注释**，去重不写回。缓存管理 UI（FR-26）归 bet③。
+
 ## 6. 渲染层
 
 ### 6.1 `useReaderStore`
 ```ts
 state: { book: BookMeta | null; chapterIndex: number; chapter: Chapter | null
          translations: Record<number, Translation>; states: Record<number, ParaState>; errors: Record<number, AppError>
-         banner: AppError | null; settings: SettingsStatus | null; busy: boolean }
+         banner: AppError | null; notice: AppError | null; settings: SettingsStatus | null; busy: boolean
+         /* bet② */ cachedCount: number; allTranslations: Record<chapterIndex, Record<paraIndex, Translation>>
+         visible: computed<Record<number, Translation>> }
 actions:
-  openBook()                       // 调 api.book.open；成功后 loadChapter(0)
-  loadChapter(i)                   // 取章节；清空 translations/states/banner；调 translateAll()
-  translateAll(startIndex = 0)     // 顺序队列：先 [startIndex..末]，再 [0..startIndex-1]；并发 1
-  translateOne(paragraphIndex)     // states[i]=loading → api.translate → 写 translations / errors
+  openBook()                       // 调 api.book.open；成功后 loadChapter(0)；换书时清空 allTranslations
+  loadChapter(i)                   // 取章节；清空 translations/states/banner/cachedCount；调 translateAll()
+  translateAll(startIndex = 0)     // 队列：先 [startIndex..末]，再 [0..startIndex-1]；开 N=clampConcurrency(settings.concurrency) 个 worker 轮流取段
+  translateOne(paragraphIndex)     // states[i]=loading → api.translate → 写 translations 与 allTranslations；cached 则 cachedCount+1
   retry(paragraphIndex)
   nextChapter() / prevChapter()
 ```
-遇到 `CONFIG` 错误：置 `banner`，清空队列，不再发请求。bet② 把顺序队列换成并发 4 并加缓存，state 形状不变。
+遇到 `CONFIG` 错误：置 `banner`，`runToken+1` 停掉所有 worker，并把仍处于 `loading` 的段收回 `idle`，不再发请求。
+`visible` = 当前章译文，注释按「章 → 段」顺序用 `shared/core/notes.filterNewNotes` 去重（术语不区分大小写，书内只显示一次，FR-16）；与请求返回顺序无关。
 
 ### 6.2 组件
 | 组件 | Props | Emits | 要点 |
