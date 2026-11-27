@@ -91,6 +91,7 @@ function describe(e: AppError | null): string {
     <StatusBar
       :done="store.done"
       :total="store.total"
+      :cached="store.cachedCount"
       :model="store.settings?.model ?? ''"
       :busy="store.queueBusy"
       :configured="store.settings?.configured ?? false"

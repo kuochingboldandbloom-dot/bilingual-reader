@@ -2,6 +2,7 @@
 defineProps<{
   done: number
   total: number
+  cached: number
   model: string
   busy: boolean
   configured: boolean
@@ -24,8 +25,13 @@ const emit = defineEmits<{ openSettings: [] }>()
       </button>
     </span>
     <span v-else-if="total === 0">本章无内容</span>
-    <span v-else-if="done >= total">本章翻译完成 · {{ model }}</span>
-    <span v-else>已译 {{ done }} / {{ total }} 段 · {{ model }}{{ busy ? '' : ' · 已暂停' }}</span>
+    <span v-else-if="done >= total"
+      >本章翻译完成{{ cached ? ` · 缓存 ${cached} 段` : '' }} · {{ model }}</span
+    >
+    <span v-else
+      >已译 {{ done }} / {{ total }} 段{{ cached ? ` · 缓存 ${cached}` : '' }} · {{ model
+      }}{{ busy ? '' : ' · 已暂停' }}</span
+    >
   </footer>
 </template>
 
