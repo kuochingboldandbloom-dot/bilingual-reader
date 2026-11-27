@@ -16,3 +16,6 @@
 - spike R2/R3 完成（deepseek-flash）。R2：74/74 严格 JSON 与 1:1，提示词 v1→v2 注释有用率 75%→85%、重复 2→0；"注释占比 20–40%"目标作废，改为"有用率 ≥ 70% + 书内去重"。R3：72 段并发 2/4/8 → 60/31/15 秒零限流，默认并发改 4，首段目标 5 秒→1 秒。结论见 `spikes/r2-llm/RESULT.md`、`spikes/r3-speed/RESULT.md`。
 - 修复解析层按句切分丢字的 bug（排除型正则遇 ) " ” 整句吞掉）；改为无丢失匹配 + `spikes/lib/selftest.mjs` 不变量自检。设计文档 §14 记为正式代码必带测试。
 - PRD 升 v1.3；设计文档 §14/§17/§18 更新。spike 阶段（检查点 1）通过：R1/R2/R3 全部 ✅，EPUB 保留，进入技术规格与实施计划 → bet①。
+- 技术规格 `docs/prototype/bet1-ugly-version/spec.md`：全局契约（类型 / IPC 结果包 / 目录边界 / 色卡变量）+ bet①–⑤ 切片表；IPC 改为结果包（决策 `decisions/ipc-result-envelope.md`）。
+- 实施计划 `docs/prototype/bet1-ugly-version/plan.md`：13 个 Task（Task 0–12），每步带完整代码与测试，GREEN 阶段写真实最小实现而非 stub（偏差已在计划头部说明）；决策 `decisions/bet1-sequential-queue.md`。
+- 下一步：pm-executing-plans 逐 Task 执行 bet①；Task 8 后用户在 settings.json 填 key；Task 12 做 7 项手工验收。
