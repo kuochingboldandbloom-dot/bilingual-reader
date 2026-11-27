@@ -1,21 +1,39 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReaderStore } from '@renderer/stores/useReaderStore'
 import { settingsApi } from '@renderer/api'
 import Toolbar from './Toolbar.vue'
 import StatusBar from './StatusBar.vue'
 import InfoBanner from './InfoBanner.vue'
 import ParagraphPair from './ParagraphPair.vue'
+import ChapterList from './ChapterList.vue'
 import type { AppError } from '@shared/types'
 
 const store = useReaderStore()
+const tocOpen = ref(false)
 
 function onKey(e: KeyboardEvent): void {
+  if (e.key === 'Escape') tocOpen.value = false
   if (e.key === 'ArrowLeft') store.prev()
   if (e.key === 'ArrowRight') store.next()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => window.removeEventListener('keydown', onKey))
+
+// 换书后目录收起；当前章节变化时把目录滚到对应项
+watch(
+  () => store.book?.id,
+  () => {
+    tocOpen.value = false
+  }
+)
+watch(
+  () => store.chapterIndex,
+  async () => {
+    await new Promise((r) => setTimeout(r, 0))
+    document.querySelector('.toc-item.active')?.scrollIntoView({ block: 'nearest' })
+  }
+)
 
 const CONFIG_ACTION = '请检查 settings.json 里的 baseUrl、model 与 apiKey'
 function describe(e: AppError | null): string {
@@ -33,9 +51,23 @@ function describe(e: AppError | null): string {
       :chapter-count="store.book?.chapterCount ?? 0"
       :can-prev="store.canPrev"
       :can-next="store.canNext"
+      :toc-open="tocOpen"
       @prev="store.prev()"
       @next="store.next()"
       @open="store.openBook()"
+      @toggle-toc="tocOpen = !tocOpen"
+    />
+    <ChapterList
+      v-if="tocOpen && store.book"
+      :chapters="store.book.chapters"
+      :current="store.chapterIndex"
+      @select="
+        (i) => {
+          tocOpen = false
+          store.goTo(i)
+        }
+      "
+      @close="tocOpen = false"
     />
     <InfoBanner
       v-if="store.banner"
@@ -70,6 +102,7 @@ function describe(e: AppError | null): string {
 
 <style scoped>
 .reader {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;

@@ -138,6 +138,13 @@ export const useReaderStore = defineStore('reader', () => {
     if (canNext.value) void loadChapter(chapterIndex.value + 1)
   }
 
+  /** 跳到任意章；越界或已在当前章则不动 */
+  function goTo(i: number): void {
+    const n = book.value?.chapterCount ?? 0
+    if (i < 0 || i >= n || i === chapterIndex.value) return
+    void loadChapter(i)
+  }
+
   return {
     book,
     chapterIndex,
@@ -157,6 +164,7 @@ export const useReaderStore = defineStore('reader', () => {
     openBook,
     retry,
     prev,
-    next
+    next,
+    goTo
   }
 })

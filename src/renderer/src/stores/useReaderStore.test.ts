@@ -141,4 +141,18 @@ describe('useReaderStore', () => {
     await vi.waitFor(() => expect(s.chapter?.title).toBe('Ch1'))
     expect(s.canPrev).toBe(false)
   })
+
+  it('goTo 直接跳章；越界或当前章不动', async () => {
+    const s = useReaderStore()
+    await s.openBook()
+    await vi.waitFor(() => expect(s.done).toBe(3))
+    s.goTo(5)
+    s.goTo(-1)
+    s.goTo(0)
+    expect(s.chapterIndex).toBe(0)
+    expect(bookApi.getChapter).toHaveBeenCalledTimes(1)
+    s.goTo(1)
+    await vi.waitFor(() => expect(s.chapter?.title).toBe('Ch2'))
+    expect(s.chapterIndex).toBe(1)
+  })
 })
