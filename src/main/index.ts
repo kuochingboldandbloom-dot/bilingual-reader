@@ -78,7 +78,7 @@ app.whenReady().then(() => {
         title: '打开书籍',
         defaultPath: lastDirOf(loadSettings(userData, secrets)),
         properties: ['openFile'],
-        filters: [{ name: '书籍', extensions: ['txt', 'md'] }]
+        filters: [{ name: '书籍', extensions: ['txt', 'md', 'epub'] }]
       })
       const file = picked.canceled ? undefined : picked.filePaths[0]
       if (file) rememberLastDir(userData, file)
