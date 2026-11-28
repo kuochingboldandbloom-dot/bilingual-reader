@@ -13,7 +13,7 @@
 ## 1. 范围
 
 做：
-- 书库文件夹 `文档\双语对照阅读器书库`（`app.getPath('documents')` 下，第一次导入时创建）；导入时复制、同名去重。
+- 书库文件夹 `文档\Bilingual Reader Library`（`app.getPath('documents')` 下，第一次导入时创建）；导入时复制、同名去重。
 - 书架文件、主进程存取服务、IPC 通道。
 - 书架页：列表（书名、格式、章数、读到的章、相对时间）、空状态、失效书标灰与重新找到、两步确认移除、底部书库位置与「打开书库文件夹」。
 - 阅读页：工具栏「书架」按钮；当前段落追踪；恢复到上次的章与段并把该段滚到视口顶部；翻译队列从该段开始。
@@ -25,7 +25,7 @@
 
 ### 2.1 书库文件夹
 
-- 位置：`path.join(app.getPath('documents'), '双语对照阅读器书库')`；不做成设置项。
+- 位置：`path.join(app.getPath('documents'), 'Bilingual Reader Library')`；不做成设置项。
 - 导入 = **复制**，源文件不动。文件保留原名。
 - 书库里的副本归应用管，但用户可以手动放进去 / 删掉 / 备份——书架的 `exists` 标记和「重新找到它」就是为这种情况准备的。
 
@@ -45,7 +45,7 @@
   "books": [
     {
       "id": "3f9a1c0e7b2d4a55",
-      "filePath": "C:/Users/me/Documents/双语对照阅读器书库/huckfinn.epub",
+      "filePath": "C:/Users/me/Documents/Bilingual Reader Library/huckfinn.epub",
       "title": "The Adventures of Huckleberry Finn",
       "format": "epub",
       "chapterCount": 46,
@@ -193,7 +193,7 @@ notice: Ref<AppError | null>          // 重新找到失败时显示在书架顶
 ### 4.3 `features/shelf/Bookshelf.vue`
 
 - 头部：「书架」+ 右侧「导入书籍」按钮（调 `reader.importBook()`）。
-- 空书架：说明文案——"导入一本 .txt / .md / .epub 书籍。导入会把书复制到「文档\双语对照阅读器书库」，原文件不动。"——和「导入书籍」按钮。
+- 空书架：说明文案——"导入一本 .txt / .md / .epub 书籍。导入会把书复制到「文档\Bilingual Reader Library」，原文件不动。"——和「导入书籍」按钮。
 - 每行：书名；第二行 `格式 · N 章`、`读到 {chapterTitle}`、相对时间；右侧「移除」（`hover` / 键盘聚焦可见）。
 - `exists === false`：整行弱化，第二行换成「文件不在书库里 · 重新找到它」，点击行触发 `relocate` 而不是打开。
 - 「移除」两步确认：第一次点变成「确认移除？」（副文案：只从书架移除，不删书库里的副本，译文缓存保留），5 秒无操作复原；第二次点才删。同一时刻只有一行处于确认态。
