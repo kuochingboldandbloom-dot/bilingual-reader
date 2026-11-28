@@ -1,4 +1,6 @@
 export type BookFormat = 'txt' | 'md' | 'epub'
+/** body = 正文章；front = EPUB 首章之前的版权页 / 献词合成的那一章。TXT/MD 不填 = body */
+export type ChapterKind = 'body' | 'front'
 export type ParaState = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface Note {
@@ -22,6 +24,7 @@ export interface ChapterMeta {
   index: number
   title: string
   paragraphCount: number
+  kind?: ChapterKind
 }
 
 /** 下发给渲染进程的书的元信息，不含正文 */
@@ -43,6 +46,7 @@ export interface Chapter {
   index: number
   title: string
   paragraphs: Paragraph[]
+  kind?: ChapterKind
 }
 
 export interface LlmSettings {
