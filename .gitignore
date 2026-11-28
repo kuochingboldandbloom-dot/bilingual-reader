@@ -2,6 +2,7 @@ node_modules/
 out/
 dist/
 .eslintcache
+*.tsbuildinfo
 *.local
 spikes/fixtures/
 spikes/**/node_modules/

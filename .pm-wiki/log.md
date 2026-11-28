@@ -76,3 +76,11 @@
 - 下一步：用户手工验收（主进程改动需重开程序）→ pm-branch-management 收尾 → 推送。
 - 用户验收第 4 条发现 bug：「测试连接」用正确 key 也报 HTTP 400。复现（临时探针 + 真实 key）后确认原因是 `chatContent` 固定发送 `response_format: json_object`，而测试提示词 "Reply with exactly: ok" 不含 "json"，DeepSeek 拒绝。修复：`LlmCallOptions.jsonMode`（默认 true），`testConnection` 关掉；顺带把 400 归为 `CONFIG`（不可重试），所有失败状态把服务器 `error.message` 带进提示（去 request_id，≤120 字）。真实链路复验：正确 key 510 ms 通过；错 key → 401 CONFIG；错模型名 → 400 CONFIG 并提示 "The supported API model names are deepseek-flash, deepseek-v4-pro…"；错路径 → 404 CONFIG。140 测试全绿。
 - 用户验收：切到「豆包（火山方舟）」预设后测试连接 404。原因是预设只换 baseUrl，模型名仍是 deepseek-flash、key 仍是 DeepSeek 的。改进：预设带默认模型名与填写提示，`applyPreset` 切预设时模型名若为预设默认值（或空）则一起换，用户自填的保留；方舟预设模型名留空并在输入框下提示"填接入点 ID（ep-）或 Model ID"，key 下方提示"与 DeepSeek 不通用"。顺带把方舟格式的 `Request id: …` 尾巴也从错误信息里去掉。142 测试全绿。
+
+## 2026-11-28 bet③ 分支收尾
+
+- 用户手工验收 8 项通过（含两轮修复后复验：测试连接 400、预设模型名）。
+- pm-verification：`npm test` 142/142；工作区干净。
+- pm-branch-management：普通仓库（git-dir == common-dir）；merge-base = master 头 `bbd50e4`；用户选「合并到 master」→ `--ff-only` 并入 `614dd02`，合并后 142/142，功能分支已删除。
+- 收尾时发现 `tsconfig.*.tsbuildinfo` 被 `git add -A` 带入仓库，已 `git rm --cached` 并加入 `.gitignore`。
+- 经验沉淀：`synthesis/bet3-settings.md`。欠债：按服务分别存 key（keyring），独立小分支做。
