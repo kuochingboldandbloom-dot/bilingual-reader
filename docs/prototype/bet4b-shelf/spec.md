@@ -60,7 +60,7 @@
 - `id` = `sha256(filePath).slice(0, 16)`，与 `bookService` 的 `bookId` 同一算法同一值（`bookIdOf` 提为共享函数）。因为路径固定在书库里，同一本书永远同一个 id。
 - `progress` 为 `null` 表示没读过（刚导入）。
 - `chapterTitle` 随进度一起存，书架显示"读到 Chapter XII"不用重新解析。
-- 文件不存在、JSON 损坏、字段形状不对的条目 → 跳过该条 / 当空书架，不抛错（与 `settings.json` 一致）。
+- 文件不存在、JSON 损坏、字段形状不对的条目 → 跳过该条 / 当空书架，不抛错（与 `settings.json` 一致）；条目在但 `progress` 形状不对 → 这一条保留、进度当作 `null`（书不该因为进度坏了就从书架上消失）。
 
 ### 2.4 类型（`src/shared/types.ts`）
 
@@ -87,10 +87,15 @@ export interface ShelfEntry extends Omit<ShelfRecord, 'filePath'> {
   /** 主进程 list 时用 existsSync 现算，不落盘 */
   exists: boolean
 }
-/** dialog:importBook 的出参；added=false 表示这本书本来就在书架 */
+/** dialog:importBook 的出参；added=false 表示这本书本来就在书架，progress 是它上次读到的位置 */
 export interface BookOpenResult {
   meta: BookMeta
   added: boolean
+  progress: ReadingProgress | null
+}
+/** shelf:info 的出参 */
+export interface ShelfInfo {
+  libraryDir: string
 }
 ```
 
@@ -135,8 +140,8 @@ export interface ShelfService {
   touch(meta: BookMeta, filePath: string): boolean
   /** 只改这一条的 progress；不在书架则忽略 */
   saveProgress(bookId: string, p: ReadingProgress): void
-  /** 重新找到之后调用：旧 id 的记录改指向新路径，id 按新路径重算，progress 原样保留 */
-  updatePath(oldId: string, meta: BookMeta, newPath: string): void
+  /** 重新找到之后调用：旧 id 的记录改指向新路径，id 换成 newId（= 新路径的 bookId），progress 原样保留 */
+  updatePath(oldId: string, newId: string, newPath: string): void
   remove(bookId: string): ShelfEntry[]
 }
 export function createShelfService(deps: { shelfPath: string; exists?: (p: string) => boolean }): ShelfService
@@ -153,8 +158,9 @@ export function createShelfService(deps: { shelfPath: string; exists?: (p: strin
 
 | 通道 | 入参 | 出参 | 行为 |
 |---|---|---|---|
-| `dialog:importBook`（替代 `dialog:openBook`） | — | `BookOpenResult \| null` | 见下方"导入流程" |
+| `dialog:importBook`（替代 `dialog:openBook`） | — | `BookOpenResult \| null` | 见下方"导入流程"；`progress` 取登记后书架里这一条的进度 |
 | `shelf:list` | — | `ShelfEntry[]` | |
+| `shelf:info` | — | `ShelfInfo` | 书库文件夹位置，书架底部显示用 |
 | `shelf:open` | `{ bookId }` | `BookMeta` | 路径由主进程从书架取；不在书架 → `FILE_NOT_FOUND`「这本书不在书架里」；文件读不到 → `bookService` 原有的 `FILE_NOT_FOUND`。成功后 `touch`（更新 `lastOpenedAt`） |
 | `shelf:relocate` | `{ bookId }` | `ShelfEntry \| null` | 弹文件对话框；取消返回 `null`；选中的文件走导入流程的 2–5 步（解析源文件 → 定目标 → 需要才复制 → 以书库路径打开），任一步失败 → 原样抛 `AppError`，书架不动；成功后改为 `updatePath` + `touch`，返回更新后的条目 |
 | `shelf:remove` | `{ bookId }` | `ShelfEntry[]` | 删记录，返回新列表。不碰书库里的副本，也不碰译文缓存 |
@@ -227,7 +233,7 @@ export function topVisible(edges: number[]): number
 - `backToShelf()`：先写，再 `runToken++` 让在途队列作废、`book = null`；
 - 调用失败静默（进度丢一次不影响阅读）。
 
-**已在书架的提示**：导入返回 `added === false` → 阅读 store 新增的 `hint: Ref<string | null>` 置为「这本书已在书架中，直接打开」，`ReaderView` 用现有的 `<InfoBanner kind="info">` 显示（与 `notice` 分开：`notice` 是 `AppError`，错误码里没有"提示"这一类）；下次 `importBook` / `openFromShelf` 开始时清空。
+**已在书架的提示与位置**：导入返回 `added === false` → 阅读 store 新增的 `hint: Ref<string | null>` 置为「这本书已在书架中，直接打开」，`ReaderView` 用现有的 `<InfoBanner kind="info">` 显示（与 `notice` 分开：`notice` 是 `AppError`，错误码里没有"提示"这一类）；并且按返回的 `progress` 回到上次的位置——否则"从第一个正文章开始"会把存好的进度覆盖掉。下次 `importBook` / `openFromShelf` 开始时清空 `hint`。
 
 ## 5. 边界与错误
 
