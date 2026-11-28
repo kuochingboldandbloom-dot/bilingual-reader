@@ -30,10 +30,10 @@
 | 产品名 `productName` | 双语对照阅读器 | 桌面图标名、开始菜单名、「应用」列表里的名字 |
 | 应用标识 `appId` | `com.bilingual-reader` | **与 `index.ts` 里已有的 `setAppUserModelId` 保持一致**，否则任务栏分组与快捷方式对不上；发布后不可改 |
 | 可执行文件名 | `bilingual-reader.exe` | 英文，避免命令行与日志里出现中文路径 |
-| 安装位置 | 预计 `%LOCALAPPDATA%\Programs\双语对照阅读器`，以实测为准 | 按用户安装（`perMachine: false`），所以不要管理员权限 |
+| 安装位置 | `%LOCALAPPDATA%\Programs\bilingual-reader` | 按用户安装（`perMachine: false`）。builder 对一键按用户安装用的是包名而不是产品名（查 26.18 源码 `getWindowsInstallationDirName` 得出），所以路径是英文 |
 | 安装方式 | 一键安装（`oneClick: true`） | 双击 → 自动装 → 自动启动；不出现目录选择与语言选择 |
 | 快捷方式 | 桌面 + 开始菜单 | |
-| 卸载 | 系统「应用」里卸载；默认**保留** `%APPDATA%` 下的数据与「文档」下的书库（卸载器会询问，选否） | `deleteAppDataOnUninstall: false` |
+| 卸载 | 系统「应用」里卸载；默认**保留** `%APPDATA%` 下的数据与「文档」下的书库 | `deleteAppDataOnUninstall: false`。卸载器认识 `%APPDATA%\bilingual-reader`，若选了删除应用数据，删的就是它 |
 | 体积 | 目标 ≤ 150 MB（PRD） | 实测多少记多少，超出如实报告 |
 
 安装器语言固定为简体中文：多语言的一键安装器会先弹"选择安装语言"，只要中文就没这一步。
@@ -94,7 +94,7 @@ files:
 **核对**：新增 `scripts/check-package.mjs`，列出安装包内 `app.asar` 的全部文件，交给纯函数 `checkPackageListing(lines)` 判断：
 
 - 必须有：`/out/main/index.js`、`/out/preload/index.js`、`/out/renderer/index.html`、`/package.json`。
-- 不许有：路径以 `/docs/`、`/spikes/`、`/tests/`、`/.pm-wiki/`、`/scripts/` 开头；扩展名为 `.epub`、`.md`、`.test.ts`。
+- 不许有：路径以 `/docs/`、`/spikes/`、`/tests/`、`/.pm-wiki/`、`/scripts/` 开头；扩展名为 `.epub`；`node_modules` 之外扩展名为 `.md`、`.test.ts` 的文件（依赖包自带的 README 不算违规）。
 - 另报：`app.asar` 大小、安装包大小（超过 150 MB 报警但不判失败）。
 
 任何一条不满足，脚本退出码非 0。npm 命令：`npm run verify:package`。
@@ -138,7 +138,8 @@ files:
 | 风险 | 应对 |
 |---|---|
 | 仓库在含中文和空格的路径下，打包可能失败 | 先原地试（§6.1）；失败则把构建复制到纯英文路径打，仓库不搬家 |
-| 首次打包要下载 NSIS 与代码签名工具，本机无缓存、未配镜像 | 卡住再处理；优先用项目内 `.npmrc` 配镜像，不改系统环境变量 |
+| 首次打包要下载 NSIS、图标转换与代码签名工具，本机无缓存、未配镜像 | 卡住再处理；优先用项目内 `.npmrc` 配镜像，不改系统环境变量 |
+| 列包内容的 `@electron/asar` 目前只是打包工具带进来的间接依赖 | 写进 `devDependencies`，版本锁定，不依赖目录碰巧被提升到顶层 |
 | 未签名的 exe 触发 Windows 安全提示 | 本机构建的文件通常不弹；弹了点「更多信息 → 仍要运行」。不买证书 |
 | `userData` 钉死后，开发版的一个实验性改动可能弄坏真实数据 | 现状本就如此（开发版一直在用这份数据），不新增风险；动手改数据格式前先备份该目录 |
 | 自动把 PNG 转 ICO 失败或小尺寸发糊 | 先出 16 / 32 / 48 看效果；不行就自己写脚本逐尺寸缩放后打包成 ICO |
