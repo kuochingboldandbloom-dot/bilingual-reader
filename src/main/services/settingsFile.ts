@@ -1,10 +1,35 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { DEFAULT_SETTINGS, type Settings } from '@shared/types'
+import {
+  DEFAULT_READER,
+  DEFAULT_SETTINGS,
+  type ReaderSettings,
+  type Settings,
+  type SettingsPatch
+} from '@shared/types'
+import { sanitizeLlm, sanitizeReader, type LlmPublic } from '@shared/settingsForm'
+import type { SecretStore } from './secretStore'
 
 const FILE = 'settings.json'
 
 export const settingsPath = (userDataPath: string): string => join(userDataPath, FILE)
+
+type Raw = Record<string, unknown>
+
+function readRaw(userDataPath: string): Raw {
+  try {
+    return JSON.parse(readFileSync(settingsPath(userDataPath), 'utf8')) as Raw
+  } catch {
+    return {}
+  }
+}
+
+function writeRaw(userDataPath: string, raw: Raw): void {
+  writeFileSync(settingsPath(userDataPath), JSON.stringify(raw, null, 2) + '\n', 'utf8')
+}
+
+const llmOf = (raw: Raw): Record<string, unknown> =>
+  (raw.llm as Record<string, unknown>) ?? {}
 
 /** 文件不存在则写入默认模板（apiKey 留空）；返回文件路径 */
 export function ensureSettingsFile(userDataPath: string): string {
@@ -13,34 +38,84 @@ export function ensureSettingsFile(userDataPath: string): string {
   return p
 }
 
-/** 读 settings.json，缺字段用默认值补齐；损坏或缺失返回默认值 */
-export function loadSettings(userDataPath: string): Settings {
+/** 明文 key 存在且系统加密可用 → 换成密文（只做一次，之后文件里不再有明文） */
+export function migrateApiKey(userDataPath: string, secrets: SecretStore): void {
+  const raw = readRaw(userDataPath)
+  const plain = llmOf(raw).apiKey
+  if (typeof plain !== 'string' || !plain || !secrets.available) return
   try {
-    const raw = JSON.parse(readFileSync(settingsPath(userDataPath), 'utf8')) as Partial<Settings>
-    return {
-      llm: { ...DEFAULT_SETTINGS.llm, ...(raw.llm ?? {}) },
-      ...(typeof raw.lastDir === 'string' && raw.lastDir ? { lastDir: raw.lastDir } : {})
-    }
+    const llm: Record<string, unknown> = { ...llmOf(raw), apiKeyEnc: secrets.encrypt(plain) }
+    delete llm.apiKey
+    writeRaw(userDataPath, { ...raw, llm })
   } catch {
-    return { llm: { ...DEFAULT_SETTINGS.llm } }
+    // 加密失败就保留明文，下次启动再试
   }
 }
 
-/** 只改 lastDir，其余字段（尤其 apiKey）原样保留；返回上次目录（没有则 undefined） */
-export function rememberLastDir(userDataPath: string, filePath: string): void {
-  let raw: Record<string, unknown>
-  try {
-    raw = JSON.parse(readFileSync(settingsPath(userDataPath), 'utf8')) as Record<string, unknown>
-  } catch {
-    raw = { ...DEFAULT_SETTINGS }
+function readApiKey(raw: Raw, secrets?: SecretStore): string {
+  const enc = llmOf(raw).apiKeyEnc
+  if (typeof enc === 'string' && enc && secrets?.available) {
+    try {
+      return secrets.decrypt(enc)
+    } catch {
+      return ''
+    }
   }
+  const plain = llmOf(raw).apiKey
+  return typeof plain === 'string' ? plain : ''
+}
+
+/** 读 settings.json，缺字段用默认值补齐；损坏返回默认值 */
+export function loadSettings(userDataPath: string, secrets?: SecretStore): Settings {
+  const raw = readRaw(userDataPath)
+  const { apiKey: _plain, apiKeyEnc: _enc, ...publicFields } = llmOf(raw) as LlmPublic & {
+    apiKey?: string
+    apiKeyEnc?: string
+  }
+  let llm: LlmPublic
+  try {
+    llm = sanitizeLlm(publicFields as Partial<LlmPublic>, DEFAULT_SETTINGS.llm)
+  } catch {
+    llm = { ...DEFAULT_SETTINGS.llm }
+  }
+  return {
+    llm: { ...llm, apiKey: readApiKey(raw, secrets) },
+    reader: sanitizeReader((raw.reader as Partial<ReaderSettings>) ?? {}, DEFAULT_READER),
+    ...(typeof raw.lastDir === 'string' && raw.lastDir ? { lastDir: raw.lastDir } : {})
+  }
+}
+
+/** 应用补丁并写回；不合法抛 CONFIG 且不动文件；返回写入后的完整配置 */
+export function saveSettings(
+  userDataPath: string,
+  patch: SettingsPatch,
+  secrets?: SecretStore
+): Settings {
+  const raw = readRaw(userDataPath)
+  const current = loadSettings(userDataPath, secrets)
+  const { apiKey: _key, ...currentPublic } = current.llm
+  const llm = sanitizeLlm({ ...currentPublic, ...(patch.llm ?? {}) }, currentPublic)
+  const reader = sanitizeReader({ ...current.reader, ...(patch.reader ?? {}) }, current.reader)
+  const nextLlm: Record<string, unknown> = { ...llmOf(raw), ...llm }
+  if (patch.apiKey && patch.apiKey.trim()) {
+    const key = patch.apiKey.trim()
+    if (secrets?.available) {
+      nextLlm.apiKeyEnc = secrets.encrypt(key)
+      delete nextLlm.apiKey
+    } else {
+      nextLlm.apiKey = key
+    }
+  }
+  writeRaw(userDataPath, { ...raw, llm: nextLlm, reader })
+  return loadSettings(userDataPath, secrets)
+}
+
+/** 只改 lastDir，其余字段（尤其 apiKey）原样保留 */
+export function rememberLastDir(userDataPath: string, filePath: string): void {
+  const raw = readRaw(userDataPath)
   const dir = dirname(filePath)
   if (raw.lastDir === dir) return
-  writeFileSync(
-    settingsPath(userDataPath),
-    JSON.stringify({ ...raw, lastDir: dir }, null, 2) + '\n',
-    'utf8'
-  )
+  writeRaw(userDataPath, { ...raw, lastDir: dir })
 }
 
 export function lastDirOf(settings: Settings): string | undefined {

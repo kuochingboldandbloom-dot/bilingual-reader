@@ -1,7 +1,7 @@
 import { appError } from './errors'
 import { clampConcurrency } from './core/concurrency'
 import { clampFontSize } from './appearance'
-import type { LineSpacing, LlmSettings, PaletteId, ReaderSettings, ThemeMode } from './types'
+import type { LlmSettings, ReaderSettings } from './types'
 
 export type LlmPublic = Omit<LlmSettings, 'apiKey'>
 

@@ -73,4 +73,14 @@ describe('createTranslationCache', () => {
     createTranslationCache(file).flush()
     expect(existsSync(file)).toBe(false)
   })
+
+  it('clear 清空并落盘；bytes 反映文件大小', () => {
+    const c = createTranslationCache(file)
+    c.set('k', entry)
+    expect(c.stats().count).toBe(1)
+    expect(c.stats().bytes).toBeGreaterThan(20)
+    c.clear()
+    expect(c.get('k')).toBeUndefined()
+    expect(c.stats()).toEqual({ count: 0, bytes: '{"version":1,"entries":{}}'.length })
+  })
 })

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { Note } from '@shared/types'
+import type { CacheStats, Note } from '@shared/types'
 import { PROMPT_VERSION, buildUserPrompt, type PromptInput } from '@shared/prompts'
 
 export interface CacheEntry {
@@ -21,7 +21,9 @@ export interface TranslationCache {
   set(key: string, entry: CacheEntry): void
   /** 把内存表写到磁盘；没有改动则什么都不做 */
   flush(): void
-  stats(): { count: number }
+  /** 先落盘再统计；bytes = 文件大小（文件还没生成就按内容长度算） */
+  stats(): CacheStats
+  clear(): void
 }
 
 const FLUSH_DELAY_MS = 300
@@ -50,7 +52,7 @@ function loadEntries(filePath: string): Record<string, CacheEntry> {
 
 /** 内存为主、延迟落盘的单文件缓存。损坏或缺失都按空缓存起步，绝不让阅读因为缓存失败而中断。 */
 export function createTranslationCache(filePath: string): TranslationCache {
-  const entries = loadEntries(filePath)
+  let entries = loadEntries(filePath)
   let dirty = false
   let timer: NodeJS.Timeout | null = null
 
@@ -83,6 +85,17 @@ export function createTranslationCache(filePath: string): TranslationCache {
       }, FLUSH_DELAY_MS)
     },
     flush,
-    stats: () => ({ count: Object.keys(entries).length })
+    stats() {
+      flush()
+      const bytes = existsSync(filePath)
+        ? statSync(filePath).size
+        : JSON.stringify({ version: 1, entries }).length
+      return { count: Object.keys(entries).length, bytes }
+    },
+    clear() {
+      entries = {}
+      dirty = true
+      flush()
+    }
   }
 }
