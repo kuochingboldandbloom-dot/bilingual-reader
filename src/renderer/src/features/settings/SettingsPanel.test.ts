@@ -7,7 +7,13 @@ import { useSettingsStore } from '@renderer/stores/useSettingsStore'
 import { settingsApi, cacheApi } from '@renderer/api'
 
 vi.mock('@renderer/api', () => ({
-  settingsApi: { get: vi.fn(), save: vi.fn(), test: vi.fn(), status: vi.fn() },
+  settingsApi: {
+    get: vi.fn(),
+    save: vi.fn(),
+    test: vi.fn(),
+    status: vi.fn(),
+    listModels: vi.fn()
+  },
   cacheApi: { stats: vi.fn(), clear: vi.fn() },
   shellApi: { openUserData: vi.fn() },
   bookApi: { open: vi.fn(), getChapter: vi.fn() },
@@ -22,8 +28,6 @@ const view = {
     timeoutMs: 30000,
     concurrency: 4
   },
-  hasApiKey: true,
-  apiKeyMasked: 'sk-****1234',
   reader: {
     fontSize: 17,
     lineSpacing: 'normal' as const,
@@ -31,8 +35,15 @@ const view = {
     palette: 'paper' as const
   },
   settingsPath: 'C:/x/settings.json',
-  secureStorage: true
+  secureStorage: true,
+  keyMasks: { 'api.deepseek.com': 'sk-****1234' } as Record<string, string>
 }
+
+const optionValues = (w: ReturnType<typeof mount>): string[] =>
+  w
+    .find('[data-testid="model-select"]')
+    .findAll('option')
+    .map((o) => o.attributes('value') ?? '')
 
 describe('SettingsPanel', () => {
   beforeEach(async () => {
@@ -93,12 +104,13 @@ describe('SettingsPanel', () => {
 
   it('切预设：地址与预设默认模型名一起换，并显示该预设的填写提示', async () => {
     const w = mount(SettingsPanel, { attachTo: document.body })
-    await w.find('select').setValue('doubao')
+    await w.find('[data-testid="preset"]').setValue('doubao')
     expect((w.find('[data-testid="baseurl"]').element as HTMLInputElement).value).toBe(
       'https://ark.cn-beijing.volces.com/api/v3'
     )
     expect((w.find('[data-testid="model"]').element as HTMLInputElement).value).toBe('')
     expect(w.text()).toContain('接入点')
+    w.unmount()
   })
 
   it('清空缓存需要点两次', async () => {
@@ -109,6 +121,80 @@ describe('SettingsPanel', () => {
     await w.find('[data-testid="clear-cache"]').trigger('click')
     await flushPromises()
     expect(cacheApi.clear).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+
+  it('模型下拉：静态候选 + 手动输入；选手动输入才露出文本框', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    expect(optionValues(w)).toEqual(['deepseek-flash', 'deepseek-v4-pro', '__manual__'])
+    expect(w.find('[data-testid="model"]').exists()).toBe(false)
+    await w.find('[data-testid="model-select"]').setValue('deepseek-v4-pro')
+    expect(w.find('[data-testid="model"]').exists()).toBe(false)
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(settingsApi.save).mock.calls[0]?.[0].llm?.model).toBe('deepseek-v4-pro')
+    w.unmount()
+  })
+
+  it('手动输入：选「手动输入…」后文本框预填当前值，改了随保存提交', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await w.find('[data-testid="model-select"]').setValue('deepseek-v4-pro')
+    await w.find('[data-testid="model-select"]').setValue('__manual__')
+    const input = w.find('[data-testid="model"]')
+    expect(input.exists()).toBe(true)
+    expect((input.element as HTMLInputElement).value).toBe('deepseek-v4-pro')
+    await input.setValue('my-ep-123')
+    await w.find('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(vi.mocked(settingsApi.save).mock.calls[0]?.[0].llm?.model).toBe('my-ep-123')
+    w.unmount()
+  })
+
+  it('当前模型不在候选里（如方舟接入点）→ 下拉显示手动输入，文本框预填', async () => {
+    vi.mocked(settingsApi.get).mockResolvedValueOnce({
+      ...view,
+      llm: { ...view.llm, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'ep-abc' }
+    })
+    setActivePinia(createPinia())
+    const s = useSettingsStore()
+    s.open = true
+    await s.load()
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    expect((w.find('[data-testid="model-select"]').element as HTMLSelectElement).value).toBe(
+      '__manual__'
+    )
+    expect((w.find('[data-testid="model"]').element as HTMLInputElement).value).toBe('ep-abc')
+    expect(w.text()).toContain('接入点')
+    w.unmount()
+  })
+
+  it('拉取列表：表单 key 为空就传空（主进程回退到已存的），结果合并进下拉', async () => {
+    vi.mocked(settingsApi.listModels).mockResolvedValueOnce(['deepseek-x1'])
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await w.find('[data-testid="fetch-models"]').trigger('click')
+    await flushPromises()
+    expect(settingsApi.listModels).toHaveBeenCalledWith({
+      baseUrl: 'https://api.deepseek.com',
+      apiKey: ''
+    })
+    expect(optionValues(w)).toEqual([
+      'deepseek-flash',
+      'deepseek-v4-pro',
+      'deepseek-x1',
+      '__manual__'
+    ])
+    expect(w.text()).toContain('已拉取 1 个')
+    w.unmount()
+  })
+
+  it('key 提示按表单里的地址显示：切到没存过 key 的服务就不再显示 DeepSeek 的掩码', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    expect(w.text()).toContain('sk-****1234')
+    expect(w.find('[data-testid="apikey"]').attributes('placeholder')).toBe('留空则不修改')
+    await w.find('[data-testid="preset"]').setValue('kimi')
+    expect(w.text()).not.toContain('sk-****1234')
+    expect(w.find('[data-testid="apikey"]').attributes('placeholder')).toBe('粘贴这家服务的 key')
+    expect(w.text()).toContain('moonshot')
     w.unmount()
   })
 })

@@ -4,8 +4,10 @@ import type { LineSpacing, PaletteId, SettingsPatch, ThemeMode } from '@shared/t
 import { FONT_MAX, FONT_MIN, LINE_SPACINGS, PALETTES, THEMES } from '@shared/appearance'
 import {
   LLM_PRESETS,
+  MANUAL_MODEL,
   applyPreset,
   formatBytes,
+  modelOptions,
   presetIdOf,
   type PresetId
 } from '@shared/settingsForm'
@@ -35,7 +37,31 @@ watch(
 const presetId = computed(() => presetIdOf(form.baseUrl))
 const preset = computed(() => LLM_PRESETS.find((p) => p.id === presetId.value))
 function onPreset(id: string): void {
+  manual.value = false
   Object.assign(form, applyPreset(form, id as PresetId))
+}
+
+/** 这家服务（按表单里的地址）已保存 key 的掩码；切预设立刻变 */
+const savedKeyMask = computed(() => settings.keyMask(form.baseUrl))
+/** 下拉候选 = 预设静态 ∪ 该服务拉取过的 */
+const modelList = computed(() => modelOptions(preset.value, settings.modelsFor(form.baseUrl)))
+/** 用户主动选了「手动输入…」；切预设时重置 */
+const manual = ref(false)
+/** 下拉当前值：表单模型在候选里且没选手动就是它，否则显示「手动输入…」 */
+const modelSelect = computed({
+  get: () =>
+    !manual.value && modelList.value.some((m) => m.id === form.model.trim())
+      ? form.model.trim()
+      : MANUAL_MODEL,
+  set: (id: string) => {
+    manual.value = id === MANUAL_MODEL
+    if (id !== MANUAL_MODEL) form.model = id
+  }
+})
+const manualMode = computed(() => modelSelect.value === MANUAL_MODEL)
+const modelsHint = computed(() => settings.modelsMessage || preset.value?.modelHint || '')
+async function fetchModels(): Promise<void> {
+  await settings.listModels({ baseUrl: form.baseUrl, apiKey: form.apiKey })
 }
 
 const toInt = (v: string | number): number => Math.trunc(Number(v))
@@ -123,6 +149,7 @@ onBeforeUnmount(() => {
             <span>服务预设</span>
             <select
               :value="presetId"
+              data-testid="preset"
               @change="onPreset(($event.target as HTMLSelectElement).value)"
             >
               <option v-for="p in LLM_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
@@ -138,17 +165,44 @@ onBeforeUnmount(() => {
               placeholder="https://api.deepseek.com"
             />
           </label>
-          <label class="sp-field">
+          <div class="sp-field">
             <span>模型名</span>
-            <input
-              v-model="form.model"
-              data-testid="model"
-              type="text"
-              spellcheck="false"
-              placeholder="deepseek-flash"
-            />
-          </label>
-          <p v-if="preset?.modelHint" class="sp-hint sp-under">{{ preset.modelHint }}</p>
+            <div class="sp-model">
+              <select v-model="modelSelect" data-testid="model-select">
+                <option v-for="m in modelList" :key="m.id" :value="m.id">
+                  {{ m.id }}{{ m.note ? ` · ${m.note}` : '' }}
+                </option>
+                <option :value="MANUAL_MODEL">手动输入…</option>
+              </select>
+              <input
+                v-if="manualMode"
+                v-model="form.model"
+                data-testid="model"
+                type="text"
+                spellcheck="false"
+                placeholder="填模型名 / 接入点 ID"
+              />
+              <button
+                type="button"
+                class="sp-btn"
+                data-testid="fetch-models"
+                :disabled="settings.modelsState === 'loading'"
+                @click="fetchModels"
+              >
+                {{ settings.modelsState === 'loading' ? '拉取中…' : '拉取列表' }}
+              </button>
+            </div>
+          </div>
+          <p
+            v-if="modelsHint"
+            class="sp-hint sp-under"
+            :class="{
+              'sp-test': settings.modelsState === 'error',
+              error: settings.modelsState === 'error'
+            }"
+          >
+            {{ modelsHint }}
+          </p>
           <label class="sp-field">
             <span>API Key</span>
             <input
@@ -157,15 +211,15 @@ onBeforeUnmount(() => {
               type="password"
               spellcheck="false"
               autocomplete="off"
-              :placeholder="settings.view?.hasApiKey ? '留空则不修改' : '粘贴你的 key'"
+              :placeholder="savedKeyMask ? '留空则不修改' : '粘贴这家服务的 key'"
             />
           </label>
-          <p v-if="preset?.keyHint" class="sp-hint sp-under">{{ preset.keyHint }}</p>
+          <p v-if="preset?.keyHint || savedKeyMask" class="sp-hint sp-under">
+            <template v-if="savedKeyMask">这家服务已保存：{{ savedKeyMask }}。</template>
+            {{ preset?.keyHint }}
+          </p>
           <p class="sp-hint">
-            <template v-if="settings.view?.hasApiKey"
-              >已保存：{{ settings.view.apiKeyMasked }}。</template
-            >
-            密钥只存本机，{{
+            每家服务各存一把 key，互不覆盖。密钥只存本机，{{
               settings.view?.secureStorage
                 ? '经系统加密后写入 settings.json'
                 : '以明文写入 settings.json（本机不支持系统加密）'
@@ -404,6 +458,29 @@ onBeforeUnmount(() => {
 }
 .sp-under {
   margin: calc(-1 * var(--space-1)) 0 var(--space-3) calc(112px + var(--space-3));
+}
+.sp-model {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sp-model select,
+.sp-model input {
+  flex: 1;
+  min-width: 0;
+}
+.sp-model select,
+.sp-model input,
+.sp-field input,
+.sp-field select {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
 }
 .sp-actions {
   display: flex;
