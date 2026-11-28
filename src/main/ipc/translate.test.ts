@@ -35,6 +35,9 @@ function fakeCache(): TranslationCache & { map: Map<string, CacheEntry> } {
       map.set(k, e)
     },
     flush: () => {},
+    clear: () => {
+      map.clear()
+    },
     stats: () => ({ count: map.size, bytes: 0 })
   }
 }
