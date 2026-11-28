@@ -27,8 +27,7 @@ async function bringIntoLibrary(
   return { destPath, meta }
 }
 
-const count = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isInteger(v) && v >= 0
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 
 export function registerShelfHandlers(deps: ShelfHandlersDeps): void {
   ipcMain.handle(IPC.DIALOG_IMPORT_BOOK, () =>

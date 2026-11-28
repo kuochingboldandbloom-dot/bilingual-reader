@@ -18,7 +18,13 @@ const call = async (channel: string, ...args: unknown[]): Promise<Result<unknown
 const DIR = 'C:/Users/me/Documents/Bilingual Reader Library'
 const SRC = 'C:/dl/a.txt'
 const DEST = `${DIR}/a.txt`
-const meta = { id: bookIdOf(DEST), title: 'a', format: 'txt' as const, chapterCount: 2, chapters: [] }
+const meta = {
+  id: bookIdOf(DEST),
+  title: 'a',
+  format: 'txt' as const,
+  chapterCount: 2,
+  chapters: []
+}
 const progress = { chapterIndex: 1, paragraphIndex: 0, chapterTitle: 'Ch2' }
 const entry = { ...meta, addedAt: 1, lastOpenedAt: 2, progress, exists: true }
 
@@ -152,9 +158,10 @@ describe('shelf:*', () => {
   })
 
   it('saveProgress：合法就存，形状不对直接忽略', async () => {
-    expect(
-      await call(IPC.SHELF_SAVE_PROGRESS, { bookId: 'b1', progress })
-    ).toEqual({ ok: true, value: undefined })
+    expect(await call(IPC.SHELF_SAVE_PROGRESS, { bookId: 'b1', progress })).toEqual({
+      ok: true,
+      value: undefined
+    })
     expect(deps.shelf.saveProgress).toHaveBeenCalledWith('b1', progress)
     expect(
       await call(IPC.SHELF_SAVE_PROGRESS, {

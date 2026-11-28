@@ -34,7 +34,10 @@ export function createBookService(deps: BookServiceDeps): BookService {
   async function openFile(filePath: string): Promise<BookMeta> {
     const ext = extname(filePath).toLowerCase()
     if (!SUPPORTED.has(ext))
-      throw appError('FILE_UNREADABLE', `暂不支持 ${ext || '无扩展名'} 文件，请选择 .txt / .md / .epub`)
+      throw appError(
+        'FILE_UNREADABLE',
+        `暂不支持 ${ext || '无扩展名'} 文件，请选择 .txt / .md / .epub`
+      )
     let bytes: Uint8Array
     try {
       bytes = await readBytes(filePath)
@@ -79,7 +82,12 @@ export function createBookService(deps: BookServiceDeps): BookService {
     const paragraphs = book?.chapterBodies[chapterIndex]
     if (!book || !paragraphs) throw appError('FILE_UNREADABLE', '找不到该章节')
     const meta = book.chapters[chapterIndex]
-    return { index: chapterIndex, title: meta.title, paragraphs, ...(meta.kind ? { kind: meta.kind } : {}) }
+    return {
+      index: chapterIndex,
+      title: meta.title,
+      paragraphs,
+      ...(meta.kind ? { kind: meta.kind } : {})
+    }
   }
 
   return { openFile, getChapter }

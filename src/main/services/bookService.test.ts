@@ -73,10 +73,20 @@ describe('bookService', () => {
       path: 'OEBPS/content.opf',
       text: opf({
         title: 'Real Title',
-        docs: [{ id: 'ncx', href: 'toc.ncx', role: 'ncx' }, { id: 'c1', href: 'c1.xhtml' }, { id: 'c2', href: 'c2.xhtml' }]
+        docs: [
+          { id: 'ncx', href: 'toc.ncx', role: 'ncx' },
+          { id: 'c1', href: 'c1.xhtml' },
+          { id: 'c2', href: 'c2.xhtml' }
+        ]
       })
     },
-    { path: 'OEBPS/toc.ncx', text: ncx([{ label: 'One', src: 'c1.xhtml' }, { label: 'Two', src: 'c2.xhtml' }]) },
+    {
+      path: 'OEBPS/toc.ncx',
+      text: ncx([
+        { label: 'One', src: 'c1.xhtml' },
+        { label: 'Two', src: 'c2.xhtml' }
+      ])
+    },
     { path: 'OEBPS/c1.xhtml', text: xhtml('<p>First.</p>') },
     { path: 'OEBPS/c2.xhtml', text: xhtml('<p>Second.</p>') }
   ])
@@ -100,7 +110,9 @@ describe('bookService', () => {
       { path: 'OEBPS/content.opf', text: opf({ docs: [{ id: 'c1', href: 'c1.xhtml' }] }) },
       { path: 'OEBPS/c1.xhtml', text: xhtml('<p>Only.</p>') }
     ])
-    const meta = await makeService({ 'C:/books/untitled.epub': noTitle }).openFile('C:/books/untitled.epub')
+    const meta = await makeService({ 'C:/books/untitled.epub': noTitle }).openFile(
+      'C:/books/untitled.epub'
+    )
     expect(meta.title).toBe('untitled')
   })
 
@@ -110,7 +122,12 @@ describe('bookService', () => {
       { path: 'META-INF/container.xml', text: containerXml() },
       {
         path: 'OEBPS/content.opf',
-        text: opf({ docs: [{ id: 'ncx', href: 'toc.ncx', role: 'ncx' }, { id: 'c1', href: 'c1.xhtml' }] })
+        text: opf({
+          docs: [
+            { id: 'ncx', href: 'toc.ncx', role: 'ncx' },
+            { id: 'c1', href: 'c1.xhtml' }
+          ]
+        })
       },
       { path: 'OEBPS/toc.ncx', text: ncx([{ label: 'One', src: 'c1.xhtml#a' }]) },
       { path: 'OEBPS/c1.xhtml', text: xhtml('<p>Copyright.</p><h2 id="a">One</h2><p>Body.</p>') }
@@ -127,10 +144,14 @@ describe('bookService', () => {
       { path: 'OEBPS/content.opf', text: opf({ docs: [{ id: 'c1', href: 'c1.xhtml' }] }) },
       { path: 'OEBPS/c1.xhtml', text: xhtml('<h1>Only a heading</h1>') }
     ])
-    await expect(makeService({ 'C:/books/e.epub': empty }).openFile('C:/books/e.epub')).rejects.toMatchObject({
+    await expect(
+      makeService({ 'C:/books/e.epub': empty }).openFile('C:/books/e.epub')
+    ).rejects.toMatchObject({
       code: 'FILE_EMPTY'
     })
-    await expect(makeService({ 'C:/books/x.epub': enc('plain text') }).openFile('C:/books/x.epub')).rejects.toMatchObject({
+    await expect(
+      makeService({ 'C:/books/x.epub': enc('plain text') }).openFile('C:/books/x.epub')
+    ).rejects.toMatchObject({
       code: 'FILE_UNREADABLE',
       message: '不是有效的 EPUB 文件'
     })

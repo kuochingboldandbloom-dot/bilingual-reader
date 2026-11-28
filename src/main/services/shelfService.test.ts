@@ -179,6 +179,10 @@ describe('shelfService', () => {
     shelf.touch(a, 'C:/lib/a.epub')
     shelf.touch(b, 'C:/lib/b.epub')
     expect(shelf.remove(a.id).map((e) => e.title)).toEqual(['B'])
-    expect(make().list().map((e) => e.title)).toEqual(['B'])
+    expect(
+      make()
+        .list()
+        .map((e) => e.title)
+    ).toEqual(['B'])
   })
 })

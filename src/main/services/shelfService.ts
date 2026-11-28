@@ -1,11 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import type {
-  BookFormat,
-  BookMeta,
-  ReadingProgress,
-  ShelfEntry,
-  ShelfRecord
-} from '@shared/types'
+import type { BookFormat, BookMeta, ReadingProgress, ShelfEntry, ShelfRecord } from '@shared/types'
 
 export interface ShelfServiceDeps {
   shelfPath: string
@@ -31,8 +25,7 @@ export interface ShelfService {
 
 const FORMATS: ReadonlySet<string> = new Set(['txt', 'md', 'epub'])
 const str = (v: unknown): v is string => typeof v === 'string'
-const count = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isInteger(v) && v >= 0
+const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 
 function progressOf(v: unknown): ReadingProgress | null {
   if (!v || typeof v !== 'object') return null
@@ -98,9 +91,7 @@ export function createShelfService(deps: ShelfServiceDeps): ShelfService {
     records.findIndex((r) => r.id === bookId)
 
   function list(): ShelfEntry[] {
-    return [...load()]
-      .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-      .map(entryOf)
+    return [...load()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(entryOf)
   }
 
   function pathOf(bookId: string): string | undefined {
