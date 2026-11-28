@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { Book, BookMeta, Chapter } from '@shared/types'
@@ -6,6 +5,7 @@ import { appError } from '@shared/errors'
 import { decodeBuffer } from '@shared/core/encoding'
 import { parsePlainText } from '@shared/core/parsePlainText'
 import { parseEpub } from '@shared/core/epub/parseEpub'
+import { bookIdOf } from './bookId'
 
 export interface BookServiceDeps {
   /** 返回用户选中的文件路径；取消返回 undefined。由 ipc 层注入系统对话框 */
@@ -58,7 +58,7 @@ export function createBookService(deps: BookServiceDeps): BookService {
       chapters = parsePlainText(decodeBuffer(bytes), format)
     }
     if (!chapters.length) throw appError('FILE_EMPTY', '文件里没有可读的段落')
-    const id = createHash('sha256').update(filePath).digest('hex').slice(0, 16)
+    const id = bookIdOf(filePath)
     const book: Book = {
       id,
       title,
