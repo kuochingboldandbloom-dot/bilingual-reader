@@ -53,3 +53,10 @@
 - 与计划的偏差：① Task 1 改契约后 store 旧测试类型报错，把 Task 5 的 fixture 类型对齐提前到 Task 3 做，保证每个 Task 提交都 qa 全绿；② 两条新测试断言写错（p2 两条注释都已出现过应为空；换书后新书译文立刻填入，不能断言为空），改断言不改实现；③ `entries` 该用 const（lint 报错）。
 - `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (39 files)` + 99 个测试全绿。
 - 顺手修正 README 路线图：EPUB 按规格归 bet④（书架一起做），原表误写在 bet②。
+
+## 2026-11-28 bet② 分支收尾
+
+- 真实链路验证（临时 vitest，已删）：真实 key + 《哈克贝利·费恩》第一章前 8 段，经 `translateWithCache` 并发跑 1306 ms、0 命中；第二遍 8/8 命中、1 ms。
+- 分支收尾（pm-branch-management）：`npm test` 99/99；普通仓库；用户选 1（本地合并）→ `feat/bet2-pipeline` fast-forward 并入 `master`（ed2890e），合并后测试通过，功能分支已删除。经验沉淀见 `synthesis/bet2-pipeline.md`。
+- 待用户手工验收：重开程序（主进程改动需重启）→ 并发进度、切章回来命中缓存、同术语只注一次。
+- 下一步：bet③ 设置页（模型 / 并发 / 字号 / 行距 / 深色 / 色卡、safeStorage、缓存管理）。
