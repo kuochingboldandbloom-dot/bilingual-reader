@@ -44,7 +44,11 @@ function isContentHeading(b: Block): boolean {
   return !!n && !DECORATION.test(n)
 }
 
-type Mark = { title: string; idx: number }
+type Mark = { title: string; idx: number; titlePage?: boolean }
+
+/** 分部标题页：没进目录的文件里，正文至多这么多段、总共至多这么多字（"The Window" 这类一页一句话） */
+const TITLE_PAGE_PARAS = 2
+const TITLE_PAGE_CHARS = 60
 
 /**
  * EPUB 字节 → 章节 / 段落。
@@ -100,28 +104,65 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
     }
   }
 
+  const labels = new Set(leaves.map((l) => norm(l.label)))
+  // 其余标题块只放行"是内容"的，且不重复章名
+  const toParas = (slice: Block[], title: string, keepFirst = false): string[] =>
+    slice
+      .filter((b, i) => {
+        if (!HEADINGS.has(b.tag)) return true
+        if (i === 0 && !keepFirst) return false
+        return isContentHeading(b) && norm(b.text) !== norm(title)
+      })
+      .flatMap((b) => splitLong(b.text))
+  const byFile = Map.groupBy(blocks, (b) => b.file)
+
+  // 3.5 分部标题页：NCX 常是平的、没有"部"，但书里有一页只写着 "The Window" 的文件。
+  //     没进目录、正文只有一两行短文字的文件自成一章，否则它会落成相邻章的普通段落。
+  //     首章之前要更严：书的第一个有内容的文件是书名页，永远不算；其余短页须紧挨第一章
+  //    （部名页就在这个位置；更靠前的书名页、版权页、目录页归前言）。
+  const referenced = new Set(leaves.map((l) => l.src.split('#')[0]))
+  if (mode === 'toc') {
+    const firstLeaf = Math.min(...marks.map((m) => m.idx))
+    const firstContentFile = byFile.keys().next().value
+    for (const [fi, seg] of byFile) {
+      const doc = pkg.spine[fi]
+      if (!doc || referenced.has(doc.path)) continue
+      const idx = blocks.indexOf(seg[0])
+      if (marks.some((m) => m.idx === idx)) continue
+      if (idx < firstLeaf && (fi === firstContentFile || blocks.indexOf(seg[seg.length - 1]) + 1 !== firstLeaf))
+        continue
+      const texts = toParas(seg, '', true)
+      const total = texts.reduce((n, t) => n + t.length, 0)
+      // 章的续页尾巴也是"没进目录、很短、夹在两章之间"，结构上和部名页分不开；
+      // 只能看文字：部名页是标题，不以句末标点收尾
+      const looksLikeTitle = !/[.!?:;,]["'”’)\]]*$/.test(texts.at(-1) ?? '.')
+      if (
+        looksLikeTitle &&
+        texts.length >= 1 &&
+        texts.length <= TITLE_PAGE_PARAS &&
+        total <= TITLE_PAGE_CHARS
+      )
+        marks.push({ title: texts.join(' '), idx, titlePage: true })
+    }
+  }
+
   // 4. 排序、同一位置的只留第一个
   marks.sort((a, b) => a.idx - b.idx)
   marks = marks.filter((m, i) => i === 0 || m.idx !== marks[i - 1].idx)
 
   // 5. 切章：首章之前 = 前言；相邻叶子之间 = 一章
-  //    切片第 0 块是章标记本身，不进正文；其余标题块只放行"是内容"的
-  const labels = new Set(leaves.map((l) => norm(l.label)))
-  const toParas = (slice: Block[], title: string): string[] =>
-    slice
-      .filter((b, i) => !HEADINGS.has(b.tag) || (i > 0 && isContentHeading(b) && norm(b.text) !== norm(title)))
-      .flatMap((b) => splitLong(b.text))
   const chapters: Chapter[] = []
-  // 前言按文件拼：书自带的目录页整页是链接条目，不是正文，按文件剔除
+  // 前言按文件拼：书自带的目录页整页是链接条目，不是正文，按文件剔除。
+  // 前言里没有"章名"可言，标题一律保留
   const front: string[] = []
   for (const [, seg] of Map.groupBy(blocks.slice(0, marks[0].idx), (b) => b.file)) {
-    const paras = toParas(seg, '')
+    const paras = toParas(seg, '', true)
     if (!isContentsPage(paras, labels)) front.push(...paras)
   }
   if (front.length) chapters.push({ index: 0, title: '前言', paragraphs: numbered(front), kind: 'front' })
   marks.forEach((m, i) => {
     const end = i + 1 < marks.length ? marks[i + 1].idx : blocks.length
-    const paras = toParas(blocks.slice(m.idx, end), m.title)
+    const paras = toParas(blocks.slice(m.idx, end), m.title, !!m.titlePage)
     if (!paras.length || CONTENTS_TITLE.test(m.title.trim()) || isContentsPage(paras, labels)) return
     chapters.push({ index: 0, title: m.title.trim() || `第 ${i + 1} 节`, paragraphs: numbered(paras) })
   })

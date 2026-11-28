@@ -1477,7 +1477,7 @@ git commit -m "docs: bet④a EPUB 契约同步、README、日志"
 - [ ] **Step 4: 交给用户手工验收（主进程有改动，提醒重开 `启动阅读器.cmd`）**
 
 1. 「打开书籍」对话框的文件类型里有 `.epub`，能选中 `spikes/fixtures/` 下的 EPUB。
-2. 三本各开一次：目录栏章数 46 / 43 / 1（前言另算），Old Man 只有一章但段落都在；Old Man 目录里标题是书名。
+2. 三本各开一次：目录栏正文章数 46 / 46 / 1（Lighthouse = 43 章 + 3 个部名页 `The Window` / `Time Passes` / `The Lighthouse`，前言另算；验收后规则变更，见 spec §3 第 4 条），Old Man 只有一章但段落都在，目录里标题是书名。
 3. Lighthouse 的目录第一项是灰斜体「前言」，没有序号；打开书直接落在第 1 章而不是前言。
 4. 任一章翻几段，译文正常；长段（Old Man 的对话段）被切成多段而不是一整块 6000 字。
 5. 把任意 `.txt` 改名成 `.epub` 再打开 → 横幅提示「不是有效的 EPUB 文件」。

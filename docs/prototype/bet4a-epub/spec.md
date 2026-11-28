@@ -102,7 +102,8 @@ export function parseEpub(bytes: Uint8Array): EpubBook
 1. 按 spine 顺序把所有文档的块串成一个数组；锚点表：`path` → 该文档第一块的下标，`path#id` → 该 id 所在块的下标。
 2. 叶子定位优先级：`path#frag` 命中锚点 → 该块；`path` 命中 → 文档首块；都没命中 → **丢弃该叶子**。定位后按块下标升序；下标相同的只留第一个。
 3. **退路**：叶子数为 0 → 取正文里 `h1–h3` 且 ≤ 60 字的块当叶子，数量在 2–200 之间才用（`mode = 'headings'`）；还不行 → 整本单章，标题 = 书名或「全文」（`mode = 'single'`）。有 NCX/nav 且至少一个叶子定位成功 → `mode = 'toc'`。
-4. 第一个叶子之前的块 = 前言：有内容就合成第 0 章「前言」，`kind = 'front'`，段落按 `splitLong` 切。前言按文件拼，其中整页是目录条目的文件（判定同第 6 条）剔除。
+4. 第一个叶子之前的块 = 前言：有内容就合成第 0 章「前言」，`kind = 'front'`，段落按 `splitLong` 切。前言按文件拼，其中整页是目录条目的文件（判定同第 6 条）剔除；前言里没有章名，标题一律保留。
+   **分部标题页**（验收补充）：NCX 常是平的、没有"部"，而书里有一页只写着 `The Window` 的文件。`mode = 'toc'` 时，**没被任何叶子引用、正文 1–2 段且总共 ≤ 60 字、末段不以句末标点收尾**的文件自成一章（标题 = 其文字，正文就是那一两行）。首章之前更严：书的第一个有内容的文件（书名页）永远不算，其余短页须紧挨第一章。已知误判面：紧挨第一章的献词页、书末单独成页的 `THE END` 会被当成短章——可接受，比部名页落成普通段落好。
 5. 相邻两个叶子之间的块 = 一章：标题 = 叶子 label（空则「第 N 节」），段落 = 各块文本经 `splitLong`。**标题块**：切片第 0 块（章标记本身）不进；文本等于章名（忽略大小写，页眉重复的章名）不进；只含标点符号的（`* * *` 场景分隔）不进；**其余标题进正文**——出版社常拿 `h4` 当加粗放大排版（广告语、网址、作者名），整块丢弃就是丢内容（验收发现）。
 6. **目录页过滤**：章标题匹配 `/^(contents|table of contents|目录)$/i`， 或段数 ≥ 5 且 ≥ 80% 段落是目录标签或匹配 `/^chapter\s+[ivxlc\d]+$/i` → 整章丢弃。
 7. **0 段的章丢弃**（空隔页文件）。
@@ -135,7 +136,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook
 ## 6. 测试策略
 
 - 单测（`*.test.ts`，测试内用 `zipSync` 现场打包最小 EPUB）：zip / DRM 两种 / joinPath；OPF（NCX 优先、nav 次之、无目录、缺 itemref）；NCX 嵌套取叶子；EPUB 3 nav 嵌套；`docToBlocks`（br 切分、容器、标题 ids）；`parseEpub` 全链路（多文件一章、三级退路、目录页过滤、0 段章丢弃、前言、重新编号、不变量）。
-- 真书集成（`parseEpub.fixtures.test.ts`）：`tests/fixtures/epub/` 三本——Huck Finn 46 个正文章（目录 47 叶子，去掉目录页 Contents）、Lighthouse 43 个正文章 + 1 前言、Old Man 1 章（均为 `body` 章数，前言另算），`mode` 分别 `toc / toc / single`；另断言三本共同的不变量：索引连续、无空段、正文里没有目录页。
+- 真书集成（`parseEpub.fixtures.test.ts`）：`tests/fixtures/epub/` 三本——Huck Finn 46 个正文章（目录 47 叶子，去掉目录页 Contents）、Lighthouse 46 个正文章（目录 43 叶子 + 3 个分部标题页）+ 1 前言、Old Man 1 章（均为 `body` 章数，前言另算），`mode` 分别 `toc / toc / single`；另断言三本共同的不变量：索引连续、无空段、正文里没有目录页。
 - `bookService.test.ts`：`.epub` 走 `parseEpub`、书名取 dc:title、0 章 → `FILE_EMPTY`、`.xyz` → `FILE_UNREADABLE`。
 - `useReaderStore.test.ts`：打开带前言的书，初始章 = 第一个 `body` 章。
 - `ChapterList.test.ts`：front 章无序号。

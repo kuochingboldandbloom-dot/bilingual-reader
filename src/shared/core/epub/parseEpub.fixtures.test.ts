@@ -40,13 +40,25 @@ describe.skipIf(!haveFixtures)('parseEpub · 真书', () => {
     expect(r.chapters.every((c) => c.paragraphs.every((p) => !/^[\s*]+$/.test(p.text)))).toBe(true)
   })
 
-  it('Lighthouse：52 个空隔页不算章，43 个正文章，版权页进前言', () => {
+  it('Lighthouse：52 个空隔页不算章，43 个正文章 + 3 个分部标题页，版权页进前言', () => {
     const r = parseEpub(load('lighthouse.epub'))
     expect(r.title).toMatch(/Lighthouse/i)
     expect(r.mode).toBe('toc')
-    expect(body(r).length).toBe(43)
+    // NCX 是平的（Chapter 1–43，每部重排），三个部名页不在目录里，靠"未入目录的短标题页"规则找回
+    expect(body(r).map((c) => c.title).filter((t) => /^(The Window|Time Passes|The Lighthouse)$/.test(t))).toEqual([
+      'The Window',
+      'Time Passes',
+      'The Lighthouse'
+    ])
+    expect(body(r).length).toBe(46)
+    // 部名页后面紧跟该部的 Chapter 1
+    expect(body(r).slice(0, 3).map((c) => c.title)).toEqual(['The Window', 'Chapter 1', 'Chapter 2'])
     expect(r.chapters[0]?.kind).toBe('front')
     expect(r.chapters[0]?.paragraphs.length ?? 0).toBeGreaterThan(0)
+    // 书名页的两个标题留在前言里，没有被当成分部页
+    expect(r.chapters[0]?.paragraphs.map((p) => p.text)).toEqual(
+      expect.arrayContaining(['TO THE LIGHTHOUSE', 'VIRGINIA WOOLF'])
+    )
     expect(body(r).at(-1)?.title).toBe('eBook Info')
     // 验收发现：出版社拿 <h4> 当加粗排的网址原先被当"标题"整块丢掉
     const front = r.chapters[0]?.paragraphs.map((p) => p.text) ?? []
@@ -56,8 +68,8 @@ describe.skipIf(!haveFixtures)('parseEpub · 真书', () => {
     ).toHaveLength(2)
     // 书自带的目录页（43 行 Chapter N 链接）不进前言
     expect(front.filter((t) => /^chapter\s+\d+$/i.test(t)).length).toBe(0)
-    // 分部标题页不在 NCX 里：目前落成前言的最后一段（结构问题待定，见 log）
-    expect(front.at(-1)).toBe('The Window')
+    // 分部标题页现在是独立的一章，前言以 eForeword 的网址收尾
+    expect(front.at(-1)).toBe('www.RosettaBooks.com/ToTheLighthouse')
   })
 
   it('Old Man：目录为空 → 整本单章，长段被切开', () => {

@@ -46,6 +46,7 @@ const titles = (r: ReturnType<typeof parseEpub>): string[] => r.chapters.map((c)
 
 describe('parseEpub', () => {
   it('目录驱动：跨文件、带 fragment；首章之前的内容合成「前言」；索引连续', () => {
+    // ch2b 是第二章的续页（只剩一段短句）：没进目录、很短、夹在两章之间，也不能被当成"分部标题页"
     const r = parseEpub(
       book({
         title: 'Huck',
@@ -231,5 +232,35 @@ describe('parseEpub', () => {
       ['Part I', ['Text.', 'A section', 'More.']],
       ['Part II', ['Two.']]
     ])
+  })
+
+  it('未入目录、正文只有一两行短文字的文件 = 分部标题页，自成一章；正文续页不算', () => {
+    const r = parseEpub(
+      book({
+        docs: {
+          'title.xhtml': '<h2>TO THE BOOK</h2><h4>AUTHOR</h4>',
+          'fore.xhtml': '<p>One of the great books.</p><p>Second line.</p><p>Third line.</p>',
+          'part1.xhtml': '<td><h2><em>The Window</em></h2></td>',
+          'c1.xhtml': '<h2>Chapter 1</h2><p>Body.</p>',
+          'c1b.xhtml': '<p>Tail one.</p><p>Tail two.</p><p>Tail three.</p>',
+          'part2.xhtml': '<div>Time Passes</div>',
+          'c2.xhtml': '<h2>Chapter 2</h2><p>More.</p>'
+        },
+        points: [
+          { label: 'Chapter 1', src: 'c1.xhtml' },
+          { label: 'Chapter 2', src: 'c2.xhtml' }
+        ]
+      })
+    )
+    expect(r.mode).toBe('toc')
+    // 书名页也是"没进目录的短文件"，但它在更前面：不算标题页，连标题一起留在前言里
+    expect(r.chapters.map((c) => [c.title, c.paragraphs.map((p) => p.text)])).toEqual([
+      ['前言', ['TO THE BOOK', 'AUTHOR', 'One of the great books.', 'Second line.', 'Third line.']],
+      ['The Window', ['The Window']],
+      ['Chapter 1', ['Body.', 'Tail one.', 'Tail two.', 'Tail three.']],
+      ['Time Passes', ['Time Passes']],
+      ['Chapter 2', ['More.']]
+    ])
+    expect(r.chapters.map((c) => c.index)).toEqual([0, 1, 2, 3, 4])
   })
 })
