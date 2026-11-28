@@ -1,9 +1,22 @@
 import { ipcMain, shell } from 'electron'
 import { IPC } from '@shared/ipc-contract'
-import type { ConnectionTestForm, Settings, SettingsPatch, SettingsStatus, SettingsView } from '@shared/types'
-import { maskKey } from '@shared/settingsForm'
-import { loadSettings, saveSettings, settingsPath } from '../services/settingsFile'
+import type {
+  ConnectionTestForm,
+  ListModelsForm,
+  Settings,
+  SettingsPatch,
+  SettingsStatus,
+  SettingsView
+} from '@shared/types'
+import {
+  keyFor,
+  keyMasks,
+  loadSettings,
+  saveSettings,
+  settingsPath
+} from '../services/settingsFile'
 import { testConnection } from '../services/connectionTest'
+import { listModels } from '../services/modelList'
 import type { SecretStore } from '../services/secretStore'
 import type { TranslationCache } from '../services/translationCache'
 import { wrap } from './wrap'
@@ -26,17 +39,16 @@ const statusOf = (deps: SettingsDeps): SettingsStatus => {
   }
 }
 
-/** 设置页看到的配置：密钥只给掩码 */
+/** 设置页看到的配置：密钥只给掩码，按接口主机名分组 */
 const toView = (deps: SettingsDeps): SettingsView => {
   const s = loadSettings(deps.userDataPath, deps.secrets)
-  const { apiKey, ...llm } = s.llm
+  const { baseUrl, model, temperature, timeoutMs, concurrency } = s.llm
   return {
-    llm,
-    hasApiKey: apiKey.length > 0,
-    apiKeyMasked: maskKey(apiKey),
+    llm: { baseUrl, model, temperature, timeoutMs, concurrency },
     reader: s.reader,
     settingsPath: settingsPath(deps.userDataPath),
-    secureStorage: deps.secrets.available
+    secureStorage: deps.secrets.available,
+    keyMasks: keyMasks(deps.userDataPath, deps.secrets)
   }
 }
 
@@ -51,12 +63,14 @@ export function registerSettingsHandlers(deps: SettingsDeps): void {
       return toView(deps)
     })
   )
+  /** 表单 key 留空 → 用该服务（按 baseUrl 主机名）已保存的那把 */
+  const resolveKey = (form: ConnectionTestForm | ListModelsForm): string =>
+    form.apiKey?.trim() || keyFor(deps.userDataPath, deps.secrets, form.baseUrl)
   ipcMain.handle(IPC.SETTINGS_TEST, (_e, form: ConnectionTestForm) =>
-    wrap(() => {
-      const apiKey =
-        form.apiKey?.trim() || loadSettings(deps.userDataPath, deps.secrets).llm.apiKey
-      return testConnection({ ...form, apiKey })
-    })
+    wrap(() => testConnection({ ...form, apiKey: resolveKey(form) }))
+  )
+  ipcMain.handle(IPC.SETTINGS_LIST_MODELS, (_e, form: ListModelsForm) =>
+    wrap(() => listModels(form.baseUrl, resolveKey(form)))
   )
   ipcMain.handle(IPC.CACHE_STATS, () => wrap(() => deps.cache.stats()))
   ipcMain.handle(IPC.CACHE_CLEAR, () => wrap(() => deps.cache.clear()))

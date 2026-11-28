@@ -112,7 +112,7 @@ export async function chatContent(
 }
 
 /** 从错误响应里取服务器的说明文字（OpenAI 兼容格式 `{error:{message}}`，兜底 `{message}`），去掉 request id，最多 120 字 */
-async function serverDetail(res: Response): Promise<string> {
+export async function serverDetail(res: Response): Promise<string> {
   try {
     const j = (await res.json()) as { error?: { message?: unknown }; message?: unknown }
     const m = j?.error?.message ?? j?.message

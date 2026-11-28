@@ -7,7 +7,7 @@ import {
   ensureSettingsFile,
   lastDirOf,
   loadSettings,
-  migrateApiKey,
+  migrateKeyring,
   rememberLastDir
 } from './services/settingsFile'
 import { createSecretStore } from './services/secretStore'
@@ -58,7 +58,7 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData')
   const secrets = createSecretStore(safeStorage)
   ensureSettingsFile(userData)
-  migrateApiKey(userData, secrets)
+  migrateKeyring(userData, secrets)
   const cache = createTranslationCache(join(userData, 'cache', 'translations.json'))
   nativeTheme.themeSource = loadSettings(userData, secrets).reader.theme
   registerSettingsHandlers({
