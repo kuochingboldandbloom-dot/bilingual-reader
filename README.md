@@ -4,15 +4,18 @@
 
 面向这样的读者：已过英语六级，常见词汇和句式都懂，缺的是对英语世界"本土常识"的了解——方言、宗教与历史典故、时代特有的器物制度、双关反讽。译文由你自己的大模型 API 生成，注释只补这类"不查资料就读不出味道"的地方，不注生词。
 
-> 当前版本：bet④a「EPUB」——`.txt` / `.md` / `.epub` 都能直接打开；EPUB 按书内目录切章，版权页等归入「前言」。
+> 当前版本：bet④b「书架」——导入的书复制进「文档\Bilingual Reader Library」，启动进书架，重开回到上次读到的段落；支持 .txt / .md / .epub，EPUB 按书内目录切章。
 
 ## 它长什么样
 
+- 启动先进书架：每本书一行，显示书名 / 格式 / 章数 / 读到的章 / 上次阅读时间，按最近阅读排序；没导入过书时是导入引导页。
+- 导入 = 复制进书库：选一本书，程序先解析它，没问题才复制到「文档\Bilingual Reader Library」并从书架打开；原文件不动。同名且内容相同不重复复制，同名但内容不同存成 `名字 (2)`。
+- 进度记忆：切章立刻存，滚动时每秒存一次；重开时回到那一章那一段，翻译从那一段开始（先向后）。
 - 打开一本书后，整章自动逐段翻译：原文秒出，译文右侧先显示骨架屏，再逐段填入；默认 4 段同时进行，首段通常 1 秒内可见。
 - 支持 EPUB：按书内目录切章（目录 → EPUB 3 导航 → 正文标题三级退路）；出版社拿标题标签排的加粗文字照常进正文；目录页不当正文，版权页、献词合成一条不编号的「前言」，打开书直接落到第一个正文章。目录里没有"部"的书（如章号每部重排的《到灯塔去》），一页只写着部名的文件会被识别成独立一章。
 - 译文存在本机缓存：同一本书、同一模型再打开时直接显示，不重新请求、不重复计费；状态栏会标出「缓存 n」。
 - 有注释的段落，译文下方有一条虚线，列出 `〔1〕原文词` 和不超过 60 字的解释；同一个术语在一本书里只解释一次。
-- 工具栏：「目录」可跳任意章；`←` / `→` 切章；`A−` / `A+` 调字号；`☾` 切深浅色；「设置」打开设置页；状态栏显示进度与模型。
+- 工具栏：「书架」回书架；「导入书籍」再导一本；「目录」可跳任意章；`←` / `→` 切章；`A−` / `A+` 调字号；`☾` 切深浅色；「设置」打开设置页；状态栏显示进度与模型。
 - 设置页（右侧抽屉，Esc 关闭）分三组：**模型**——预设（DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义）切换时地址与默认模型一起换；模型名下拉（内置候选 + 「拉取列表」+ 手动输入）；每家服务各存一把 key，留空表示沿用、界面上只显示 `sk-****1234` 掩码；「测试连接」用最小请求验证；**阅读**——字号 14–22、行距三档、主题（浅 / 深 / 跟随系统）、三套色卡（纸上书房 / 青黛 / 松烟），点即生效；**数据**——缓存条数与大小、两步确认清空、打开数据文件夹。
 - 配置错误（key 无效、余额不足）会在顶部出红色横幅并停止翻译，点「打开设置」直接修；原文仍可读；单段网络失败只影响该段，可点「重试」。
 - 色彩全部走 `tokens.css` 的角色变量，三套色卡 × 浅 / 深两版，换肤只改这一个文件。
@@ -62,9 +65,11 @@ npm install --legacy-peer-deps
   },
   "keyring": { "api.deepseek.com": "系统加密后的密钥（由设置页写入，按接口域名分槽）" },
   "reader": { "fontSize": 17, "lineSpacing": "normal", "theme": "system", "palette": "paper" },
-  "lastDir": "上次打开书籍的目录（程序自动记录）"
+  "lastDir": "上次导入书籍的目录（程序自动记录）"
 }
 ```
+
+同目录还有 `shelf.json`，记着书架与每本书读到哪里；书本身在「文档\Bilingual Reader Library」，不在应用数据目录里。
 
 旧版本留下的 `apiKey` / `apiKeyEnc` 会在首次启动时自动挪进 `keyring`。
 
@@ -80,10 +85,11 @@ npm run dev
 
 ## 怎么用
 
-1. 点「打开书籍」，选一个 `.txt`、`.md` 或 `.epub` 文件（对话框会记住上次的目录）。
+1. 点「导入书籍」，选一个 `.txt`、`.md` 或 `.epub` 文件（对话框会记住上次的目录）。书会复制到 `文档\Bilingual Reader Library`，原文件不动；之后从书架打开。
 2. TXT / MD 程序自动分章：识别 `Chapter I` / `Chapter 1` / `CHAPTER ONE`、`Part`、`Book`、`Prologue`、`Epilogue` 等标题行，以及 Markdown 的 `#` 标题；没有标题时按连续空行分节。EPUB 按书内目录切章，目录为空就按正文标题切，再不行整本作一章。
 3. 书前的版权页、出版社目录会自动归入「前言」或过滤掉，不会变成一堆假章。
-4. 坐等译文逐段出现即可。切章后新章从第一段开始翻译；正在路上的旧章请求不会被浪费——结果照样进缓存，下次回来直接显示。
+4. 坐等译文逐段出现即可。切章后新章从第一段开始翻译，从书架打开则从上次读到的段开始；正在路上的旧章请求不会被浪费——结果照样进缓存，下次回来直接显示。
+5. 书库里某本书的副本被手动删了，书架上那一行会变灰；点它重新选回文件，进度还在。书架上的「移除」只删书架记录，不删书库副本和译文缓存。
 
 支持的 TXT 编码：UTF-8（含 BOM）、GB18030。
 
@@ -95,7 +101,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式启动（热更新） |
 | `npm run qa` | 质量门：类型检查 + 代码风格 + 架构规则 + 单元测试，提交前必跑 |
-| `npm test` | 只跑单元测试（202 个；其中 5 个真书 EPUB 集成测试需要本机样本，缺失时跳过） |
+| `npm test` | 只跑单元测试（274 个；其中 5 个真书 EPUB 集成测试需要本机样本，缺失时跳过） |
 | `npm run build:win` | 打包成 Windows 安装包（尚未验证） |
 
 ## 项目结构
@@ -111,14 +117,16 @@ bilingual-reader/
 │  │  ├─ settingsForm.ts 服务预设、表单校验、密钥掩码
 │  │  ├─ prompts/        提示词（改了必须升 PROMPT_VERSION）
 │  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重
-│  │  │  └─ epub/        EPUB 解析（解包 → OPF → 目录 → 正文 → Chapter[]，纯函数）
-│  ├─ main/              Electron 主进程：文件对话框、读文件、调模型
-│  │  ├─ services/       bookService、llmClient、settingsFile、secretStore、connectionTest、translationCache
-│  │  └─ ipc/            IPC 处理器，统一用 wrap() 包成 Result
+│  │  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重、顶部段落判定
+│  │  │     └─ epub/        EPUB 解析（解包 → OPF → 目录 → 正文 → Chapter[]，纯函数）
+│  ├─ main/              Electron 主进程：文件对话框、读文件、书库与书架文件、调模型
+│  │  ├─ services/       bookService、bookId、library、shelfService、llmClient、settingsFile、secretStore、connectionTest、translationCache
+│  │  └─ ipc/            IPC 处理器，统一用 wrap() 包成 Result（ipc/shelf.ts 管导入、书架、书库）
 │  ├─ preload/           渲染进程唯一入口 window.api
 │  └─ renderer/          Vue 3 界面
 │     ├─ api/            唯一允许访问 window.api 的地方
-│     ├─ stores/         Pinia 状态仓库（useReaderStore 翻译队列、useSettingsStore 设置与外观）
+│     ├─ stores/         Pinia 状态仓库（useReaderStore 翻译队列与阅读进度、useShelfStore 书架、useSettingsStore 设置与外观）
+│     ├─ features/shelf/  书架页与相对时间
 │     ├─ features/reader/ 阅读页组件
 │     ├─ features/settings/ 设置抽屉与外观应用
 │     └─ styles/tokens.css 色卡：全项目只有这个文件可以写颜色值
@@ -141,7 +149,7 @@ bilingual-reader/
 - API key 只存在本机：经系统加密（safeStorage / DPAPI）写入 `settings.json` 的 `keyring`，按服务各一把；不进代码；渲染进程只拿到掩码。
 - 翻译时，书籍当前段落（加上前一段末尾 200 字符）会发送到你配置的模型接口。请自行确认这是否符合你对书籍版权与隐私的要求。
 - 译文缓存保存在 `%APPDATA%\bilingual-reader\cache\translations.json`（含原文派生的哈希与译文，不含 API key）。在设置页「数据」组清空，或直接删除这个文件。
-- `tests/fixtures/epub/` 下的 EPUB 测试样本是个人藏书里的商业出版版本（非公版电子文本），不要外传；`spikes/fixtures/` 已被 `.gitignore` 排除。你自己打开的书不进仓库，也不会被复制。
+- `tests/fixtures/epub/` 下的 EPUB 测试样本是个人藏书里的商业出版版本（非公版电子文本），不要外传；`spikes/fixtures/` 已被 `.gitignore` 排除。你导入的书不进仓库，但会被复制一份到 `文档\Bilingual Reader Library`（在应用数据目录之外）；从书架移除只删记录，不删这份副本，要彻底清除请手动清理该文件夹。
 
 ## 已知限制与路线图
 
@@ -151,8 +159,8 @@ bilingual-reader/
 | bet② | 并发 4 段、本地缓存（重开不重译）、进度与缓存计数、切章中断、书内注释去重 | ✅ |
 | bet③ | 设置页（模型 / 并发 / 测试连接 / 字号 / 行距 / 主题 / 色卡切换 / 缓存管理）、key 加密存储 | ✅ |
 | bet③.1 | 每家服务各存一把 key、模型名下拉（内置 + 拉取 + 手动）、新增智谱 GLM / Kimi 预设 | ✅ |
-| bet④a | EPUB 直接打开：目录切章、三级退路、目录页过滤、前言分组 | ✅ 当前版本 |
-| bet④b | 书架 / 最近阅读 / 阅读进度记忆 | 计划中 |
+| bet④a | EPUB 直接打开：目录切章、三级退路、目录页过滤、前言分组 | ✅ |
+| bet④b | 书架 / 导入书库 / 阅读进度记忆 / 从当前位置开始翻译 | ✅ 当前版本 |
 | bet⑤ | 打包成 exe 双击即用 | 计划中 |
 | 后续 | 迁移到微信小程序 | 远期 |
 
@@ -165,7 +173,7 @@ bilingual-reader/
 - 界面原型（可在浏览器打开）：`docs/mockups/reader-v1.html`、`palettes.html`
 - 技术验证结论：`spikes/r1-epub/RESULT.md`、`r2-llm/RESULT.md`、`r3-speed/RESULT.md`
 - bet① 技术规格与实施计划：`docs/prototype/bet1-ugly-version/`（spec.md 为全局契约，随各 bet 同步）
-- bet② / bet③ / bet③.1 / bet④a 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`
+- bet② / bet③ / bet③.1 / bet④a / bet④b 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`、`docs/prototype/bet4b-shelf/`
 - 决策与日志：`.pm-wiki/`
 
 ## 技术栈

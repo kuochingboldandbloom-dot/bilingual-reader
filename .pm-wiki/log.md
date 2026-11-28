@@ -146,3 +146,21 @@
 - pm-verification：分支上 `npm run qa` 退出码 0 —— lint 0 error、`lint:arch ok (53 files)`、202 测试全绿；工作区干净；普通仓库（非 worktree）；基线 master `7773316` = origin/master，分支领先 17、落后 0。
 - pm-branch-management 四选项，用户选 1。先 `git fetch origin` 确认远端未动，再 `git fetch . feat/bet4a-epub:master` 快进（`7773316..1595aa0`，17 个提交）后 checkout master——开着的开发模式程序没有触发重编译。合并后 master 上再跑 qa：202 全绿。分支已删。
 - 经验沉淀 `synthesis/bet4a-epub.md`。下一步：推送 master；bet④b（书架 + 进度记忆）待设计。
+
+## 2026-11-28 bet④b「书架 + 导入书库 + 进度记忆」
+
+- 范围：设计四段获批 → 用户提出关键改动"导入即复制进书库，这样不会重复计算、路径都是同一个"，**否决了初版"原地打开 + 路径哈希当 id"**（同一本书换个位置会算成两本）→ `interaction_ask` 定两点：「打开但不复制」入口不保留；书库放文档文件夹下 → 用户要求文件夹用英文名，定 `Bilingual Reader Library`。"不同文件名同内容算两本"用户回复"行不做就不做吧"，不做。规格 `docs/prototype/bet4b-shelf/spec.md`、决策 `decisions/bet4b-shelf.md`、计划 `docs/prototype/bet4b-shelf/plan.md`（Task 1–10 + 手工验收 9 条），分支 `feat/bet4b-shelf`（从 master `5cabdc3` 开）。
+- 写计划时的两个事故：① 第一次写入 plan.md 内容损坏（Task 4 起括号不配对、出现无意义文字），未提交，整份分四段重写并机械检查；② 自审改掉三处：`relativeTime` 跨年例子年份写错、Task 2 测试用正斜杠拼路径（Windows 上 `join` 产反斜杠）、Task 5 用例数 13→15。自审还顺手收紧规格：`BookOpenResult` 加 `progress`（导入已在书架的书必须按进度打开，否则会覆盖存好的位置）、新增 `shelf:info`、进度字段损坏时保留条目。
+- 导入五步：对话框选文件 → **先解析源文件**（坏文件在这步被拒，不进书库）→ `library.planTarget`（同名同字节复用；同名不同内容 `名字 (2)`；源就在书库里原样复用）→ 需要才 `copy`（失败 unlink 残留再抛 `FILE_UNREADABLE`）→ `books.openFile(dest)` + `shelf.touch`。`id = bookIdOf(filePath)`，书都在书库里所以稳定。
+- 与计划的偏差（均以仓库为准）：
+  - Task 2：`let existing = null` 再在 try 里赋值被 `no-useless-assignment` 拦，改成 `await fs.readFile(dest).catch(() => null)`。
+  - Task 3：计划让此时 import `BookOpenResult`，但 TS6196 未使用会挂 typecheck（该类型 Task 5 才用），没加。
+  - Task 4：计划是启动时 `load()` 一次、之后内存里改；实际写成每个操作都 `load()` 读最新再 `save(records)` 写回（行为一致、更不易互相覆盖）。
+  - Task 6：relativeTime 测试数据错——拿 11 月 1 日当"30 天外"，实际距 11 月 28 日 27.5 天，实现显示「27 天前」是对的；换成 `Date.UTC(2026, 9, 20)`。
+  - Task 7：**计划里「返回书架」断言写错**——返回前 p1/p2 已正常翻完本就该在列表里，真正要验的是迟到的 p0 被丢弃，断言改为 `not.toContain('迟到的 p0')`；typecheck 暴露 `OpenBookScreen.vue` / `ReaderView.vue` 仍调 `store.openBook()`（本该 Task 9 才改），为让 Task 7 自洽现在就改成 `importBook()`。编辑过程中两处手误（大段 Edit 漏了 Task 5 留下的 `if (!meta) return`；补写时函数名写回 `openBook`），当场改正。
+  - Task 8：**计划的 `expect(s.books).toBe(before)` 在 Pinia 里恒不成立**（store 暴露的是响应式代理，不是原数组引用）。测试本意是"失败后书架内容没变、没重拉列表"，改为与独立快照 `toEqual` + `expect(shelfApi.list).not.toHaveBeenCalled()`，查得更实。实现未动。
+  - Task 9：**计划自相矛盾**——组件把 `missing` 放在外层 `.row`（整行标灰、移除按钮显形），`data-testid="shelf-row"` 放在内层点击按钮（点「移除」不会冒泡成打开），这个设计是对的；测试却在内层按钮上找 `missing`。改测试断言到外层 `.row`。假定时器那条一次过，没出现计划担心的不稳。
+  - Task 10：全局契约除计划列的 5 处外，还有 4 处停在旧接口（`OpenBookScreen.vue`、`dialog:openBook` 通道行、`DIALOG_OPEN_BOOK` 常量、`openBook()` 与组件表），一并同步；并补了 ④b 的 5 个数据类型、7 条通道说明、`AppApi.shelf`。计划说进度队列那格填"最后一列"，但表有 6 列、最后一列是 bet⑤，按表结构填到 bet④ 列。
+- lint 警告 3526 → 3790 的原因：不是规则问题，是我新写的长行没按 prettier 折行，每行一条格式警告。对本分支改过的文件跑 `eslint --fix`（已提交文件的改动经 `git diff -w` 核对全是纯折行、无逻辑变化），单独一笔 `style(main)` 提交；警告降到 2501 → 2486（删了 OpenBookScreen），新文件 0 警告。
+- `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (60 files)` + 274 测试全绿（较 master 202 个 +72）。
+- 下一步：用户手工验收 9 项（**主进程有改动，需重开 `启动阅读器.cmd`**）→ pm-verification → pm-branch-management 收尾。

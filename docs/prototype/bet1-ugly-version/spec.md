@@ -18,10 +18,10 @@
 | EPUB 解析（目录驱动、空目录退路、目录页过滤、前言分组） | | | | ✅ | |
 | > 700 字段落按句切分（含不变量自检） | ✅ | | | | |
 | 打开文件（系统对话框）→ 内存中的 Book | ✅ | | | | |
-| 书架 / 最近阅读 / 进度记忆（FR-03/04/05/11） | | | | ✅ | |
+| 书架 / 最近阅读 / 进度记忆（FR-03/04/05/11） | | | | ✅（④b） | |
 | 成对行式对照 + 译文四态 + 注释列表 | ✅ | | | | |
 | 章节切换（按钮 + ←/→） | ✅ | | | | |
-| 自动逐段翻译队列（从阅读位置起、先向后） | ✅（并发 1，顺序） | ✅（并发 4、缓存、重试、切章中断、进度） | | | |
+| 自动逐段翻译队列（从阅读位置起、先向后） | ✅（并发 1，顺序） | ✅（并发 4、缓存、重试、切章中断、进度） | | ✅（④b：恢复位置后从该段起） | |
 | 注释书内去重 | | ✅ | | | |
 | 设置页（baseUrl / model / apiKey / 并发 / 字号 / 行距 / 主题 / 色卡） | 读本地 settings.json | | ✅（UI + safeStorage） | | |
 | 色卡变量与默认「纸上书房」卡组（浅/深） | ✅（仅默认卡组，无切换 UI） | | ✅（切换） | | |
@@ -37,10 +37,14 @@ bilingual-reader/
   src/
     main/
       index.ts                      app 生命周期、createWindow（1200×800，min 900×600）、register*Handlers()；③ 接线 safeStorage / nativeTheme / migrateApiKey
-      ipc/book.ts                   dialog:open → 解析 → 返回 BookMeta；book:getChapter
+      ipc/book.ts                   book:getChapter（④b 起对话框归 ipc/shelf.ts）
+      ipc/shelf.ts                  ④b dialog:importBook / shelf:list|info|open|relocate|remove|saveProgress / shell:openLibrary
       ipc/translate.ts              translate:paragraph（bet② 起带缓存）
       ipc/translate.ts / ipc/settings.ts / ipc/wrap.ts   handler 一律用 wrap() 包成 Result
       ipc/settings.ts               ③ settings:status/get/save/testConnection/listModels、cache:stats/clear、shell:openUserData
+      services/bookId.ts           书 id = 路径 sha256 前 16 位
+      services/library.ts          ④b 书库文件夹：定目标、同名去重、复制
+      services/shelfService.ts     ④b userData/shelf.json 记录存取
       services/bookService.ts       读文件 → 按扩展名分派：txt/md → decodeBuffer → parsePlainText；epub → parseEpub → 内存 Map<bookId, Book>
       services/llmClient.ts         OpenAI 兼容请求、重试、错误分类（fetch 可注入）；thinking 仅对 deepseek.com 发
       services/connectionTest.ts    ③ 测试连接：max_tokens 8 最小请求
@@ -65,14 +69,17 @@ bilingual-reader/
     renderer/src/
       main.ts / App.vue             应用壳：空状态 / 阅读页 / 设置抽屉（③）
       api/guard.ts                  统一错误包装：IpcError → AppError
-      api/index.ts                  window.api 薄封装（唯一允许出现 window.api 的目录）：bookApi / translateApi / settingsApi / cacheApi / shellApi
-      stores/useReaderStore.ts      当前书 / 章节 / 段落译文状态 / 翻译队列
+      api/index.ts                  window.api 薄封装（唯一允许出现 window.api 的目录）：bookApi / translateApi / settingsApi / cacheApi / shelfApi / shellApi
+      stores/useReaderStore.ts      当前书 / 章节 / 段落译文状态 / 翻译队列；④b 当前段落、进度节流保存、恢复位置
+      stores/useShelfStore.ts       ④b 书架列表、书库位置、本页横幅；打开 / 重新找到 / 移除
       stores/useSettingsStore.ts    ③ 设置视图、保存、测试、缓存统计、外观动作
       styles/tokens.css             字体、尺寸、三套色卡 × 浅深变量（唯一允许出现色值的文件）
       styles/base.css               reset 与全局排版
+      features/shelf/ ④b
+        Bookshelf.vue               书架页：导入引导、每本书一行、两步移除、书库位置
+        relativeTime.ts             上次阅读时间的相对显示（纯函数）
       features/reader/
-        OpenBookScreen.vue          无书首页
-        ReaderView.vue              阅读页：工具栏 + 段落对列表 + 状态栏
+        ReaderView.vue              阅读页：工具栏 + 段落对列表 + 状态栏；④b 滚动记当前段落、按目标段定位
         ParagraphPair.vue           一行：左原文 / 右 TranslationBlock
         TranslationBlock.vue        译文四态 + 注释列表
         SkeletonLines.vue（components/）、ChapterList.vue、InfoBanner.vue
@@ -122,6 +129,16 @@ export interface ConnectionTestForm { baseUrl: string; model: string; temperatur
 export interface ListModelsForm { baseUrl: string; apiKey?: string }                                              // ③.1 拉取模型列表，同上回退规则
 export interface ConnectionTestResult { model: string; ms: number }
 export interface CacheStats { count: number; bytes: number }
+/** ④b 读到哪里 */
+export interface ReadingProgress { chapterIndex: number; paragraphIndex: number; chapterTitle: string }
+/** ④b shelf.json 里落盘的一条记录 */
+export interface ShelfRecord { id: string; filePath: string; title: string; format: BookFormat; chapterCount: number; addedAt: number; lastOpenedAt: number; progress: ReadingProgress | null }
+/** ④b 给渲染层的书架条目：不含 filePath；exists 由主进程 list 时现算，不落盘 */
+export interface ShelfEntry extends Omit<ShelfRecord, 'filePath'> { exists: boolean }
+/** ④b dialog:importBook 的出参；added=false 表示这本书本来就在书架，progress 是它上次读到的位置 */
+export interface BookOpenResult { meta: BookMeta; added: boolean; progress: ReadingProgress | null }
+/** ④b shelf:info 的出参 */
+export interface ShelfInfo { libraryDir: string }
 
 export type ErrorCode = 'FILE_NOT_FOUND' | 'FILE_EMPTY' | 'FILE_UNREADABLE' | 'CONFIG' | 'NETWORK' | 'RATE_LIMIT' | 'SERVER' | 'BAD_OUTPUT'
 export interface AppError { code: ErrorCode; message: string; retryable: boolean; status?: number }
@@ -131,8 +148,14 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 
 | 通道 | 入参 | 出参 | 说明 |
 |------|------|------|------|
-| `dialog:openBook` | — | `BookMeta \| null`（用户取消返回 null） | 主进程弹对话框（过滤器 txt/md），解析并缓存到内存 |
+| `dialog:importBook` ④b | — | `BookOpenResult \| null`（用户取消返回 null） | 主进程弹对话框（过滤器 txt/md/epub）→ **先解析源文件** → 定书库目标路径（同名同字节复用；同名不同内容存 `名字 (2)`）→ 需要才复制 → 以书库路径登记 → 记书架。解析失败在复制前就拒绝，坏文件不进书库 |
 | `book:getChapter` | `{ bookId, chapterIndex }` | `Chapter` | 越界 → `AppError{code:'FILE_UNREADABLE'}` |
+| `shelf:list` ④b | — | `ShelfEntry[]` | 按最近阅读倒序；每条现算 `exists`；进度字段损坏 → 保留条目、进度当 `null`；shelf.json 损坏 → 当空书架 |
+| `shelf:info` ④b | — | `ShelfInfo` | 书库文件夹路径（书架底部显示） |
+| `shelf:open` ④b | `{ bookId }` | `BookMeta` | 从书架打开：以记录里的书库路径解析并登记 |
+| `shelf:relocate` ④b | `{ bookId }` | `ShelfEntry \| null` | 文件不在书库时弹对话框让用户重新找到；选中文件按导入规则复制回书库，**保留原进度**；取消返回 null |
+| `shelf:remove` ④b | `{ bookId }` | `ShelfEntry[]` | 只删书架记录，不删书库副本与译文缓存；返回新列表 |
+| `shelf:saveProgress` ④b | `{ bookId, progress }` | `void` | 渲染层切章立刻调、滚动每秒至多一次 |
 | `translate:paragraph` | `TranslateRequest` | `TranslateResult`（= `Translation & { cached: boolean }`） | 主进程查设置 → 查缓存 → 命中返回（`cached: true`）/ 未命中调 LLM 并写缓存；错误抛 `AppError`（bet②） |
 | `settings:status` | — | `SettingsStatus` | 阅读页用：configured / model / concurrency / settingsPath |
 | `settings:get` ③ | — | `SettingsView` | 设置页打开时取：公开配置 + 密钥掩码 |
@@ -142,10 +165,11 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 | `cache:stats` ③ | — | `CacheStats` | 先 flush 再读文件大小：条数 + 字节 |
 | `cache:clear` ③ | — | `void` | 清空内存与 `translations.json` |
 | `shell:openUserData` ③ | — | `void` | 在资源管理器中打开 `%APPDATA%\bilingual-reader` |
+| `shell:openLibrary` ④b | — | `void` | 在资源管理器中打开书库文件夹「文档\Bilingual Reader Library」 |
 
 ```ts
 export const IPC = {
-  DIALOG_OPEN_BOOK: 'dialog:openBook',
+  DIALOG_IMPORT_BOOK: 'dialog:importBook',   // ④b，原 dialog:openBook
   BOOK_GET_CHAPTER: 'book:getChapter',
   TRANSLATE_PARAGRAPH: 'translate:paragraph',
   SETTINGS_STATUS: 'settings:status',
@@ -155,7 +179,14 @@ export const IPC = {
   SETTINGS_LIST_MODELS: 'settings:listModels',
   CACHE_STATS: 'cache:stats',
   CACHE_CLEAR: 'cache:clear',
-  SHELL_OPEN_USERDATA: 'shell:openUserData'
+  SHELL_OPEN_USERDATA: 'shell:openUserData',
+  SHELF_LIST: 'shelf:list',                  // ④b
+  SHELF_INFO: 'shelf:info',
+  SHELF_OPEN: 'shelf:open',
+  SHELF_RELOCATE: 'shelf:relocate',
+  SHELF_REMOVE: 'shelf:remove',
+  SHELF_SAVE_PROGRESS: 'shelf:saveProgress',
+  SHELL_OPEN_LIBRARY: 'shell:openLibrary'
 } as const
 
 export interface TranslateRequest {
@@ -170,7 +201,7 @@ export interface TranslateRequest {
 
 export interface AppApi {
   book: {
-    open: () => Promise<Result<BookMeta | null>>
+    import: () => Promise<Result<BookOpenResult | null>>   // ④b：复制进书库并登记到书架；取消返回 null（原 open）
     getChapter: (req: { bookId: string; chapterIndex: number }) => Promise<Result<Chapter>>
   }
   translate: { paragraph: (req: TranslateRequest) => Promise<Result<TranslateResult>> }
@@ -182,7 +213,15 @@ export interface AppApi {
     listModels: (form: ListModelsForm) => Promise<Result<string[]>>             // ③.1
   }
   cache: { stats: () => Promise<Result<CacheStats>>; clear: () => Promise<Result<void>> }        // ③
-  shell: { openUserData: () => Promise<Result<void>> }                     // ③（替代已删除的 settings:showFile）
+  shell: { openUserData: () => Promise<Result<void>>, openLibrary: () => Promise<Result<void>> }   // openLibrary ④b
+  shelf: {                                                                                   // ④b
+    list: () => Promise<Result<ShelfEntry[]>>
+    info: () => Promise<Result<ShelfInfo>>
+    open: (req: { bookId: string }) => Promise<Result<BookMeta>>
+    relocate: (req: { bookId: string }) => Promise<Result<ShelfEntry | null>>
+    remove: (req: { bookId: string }) => Promise<Result<ShelfEntry[]>>
+    saveProgress: (req: { bookId: string; progress: ReadingProgress }) => Promise<Result<void>>
+  }
 }
 ```
 
@@ -266,7 +305,7 @@ export function createBookService(deps: { pickFile: () => Promise<string | undef
 ```
 Electron 的 `dialog` 由 `main/ipc` 注入（`pickFile`），服务本身不 import electron，可用内存假数据测试。
 ```
-`bookId = sha256(filePath).slice(0, 16)`（稳定可复现，bet④ 进度记忆按它存）。解析异常 → `FILE_UNREADABLE`；正文为 0 段 → `FILE_EMPTY`。
+`bookId = bookIdOf(filePath) = sha256(filePath).slice(0, 16)`（稳定可复现；④b 书架按它存——书都在书库文件夹里，路径固定，所以稳定）。解析异常 → `FILE_UNREADABLE`；正文为 0 段 → `FILE_EMPTY`。
 ④a 起 `openFile` 按扩展名分派：`.epub` 走 `parseEpub(bytes)`（书名优先取 `dc:title`，缺失用文件名；DRM → `FILE_UNREADABLE`），`.txt` / `.md` 走 `parsePlainText`。`ChapterMeta.kind`（`'front'`）随元信息与 `getChapter` 透传，`front` 表示首章之前合成的前言。详见 `docs/prototype/bet4a-epub/spec.md`。
 
 ### 5.4 `translationCache.ts`（bet②）
@@ -309,8 +348,16 @@ state: { book: BookMeta | null; chapterIndex: number; chapter: Chapter | null
          banner: AppError | null; notice: AppError | null; settings: SettingsStatus | null; busy: boolean
          /* bet② */ cachedCount: number; allTranslations: Record<chapterIndex, Record<paraIndex, Translation>>
          visible: computed<Record<number, Translation>> }
+         /* ④b */ hint: string | null; currentParagraph: number; scrollTarget: { para: number } | null
 actions:
-  openBook()                       // 调 api.book.open；成功后 loadChapter(0)；换书时清空 allTranslations
+  importBook()                    // ④b 调 api.book.import；取消则不动。成功 → openBook(result.meta, result.progress)；added=false 时 hint =「这本书已在书架中，直接打开」
+  openFromShelf(entry)            // ④b 调 api.shelf.open；成功 → openBook(meta, entry.progress)；失败原样抛给 useShelfStore 显示横幅
+  backToShelf()                   // ④b 立即把未写盘的进度存掉（flushProgress）、runToken++ 停掉队列、清空 book / chapter
+  setCurrentParagraph(i)          // ④b 阅读区滚动回调；段落变了才标脏，1000ms 节流后 saveProgress；切章时直接 saveProgress
+  clearScrollTarget()             // ④b 阅读区把目标段滚到位后调用
+  // 内部：openBook(meta, progress) → 换书时清空 allTranslations；有进度则 loadChapter(progress.chapterIndex, progress.paragraphIndex)，否则 loadChapter(0)
+  //       loadChapter(i, scrollTo = 0) 章就绪后 setCurrentParagraph(scrollTo) + scrollTarget = { para }，再 translateAll(scrollTo)
+  //       迟到的章节请求结果（期间用户已返回书架或切到别的章）丢弃
   loadChapter(i)                   // 取章节；清空 translations/states/banner/cachedCount；调 translateAll()
   translateAll(startIndex = 0)     // 队列：先 [startIndex..末]，再 [0..startIndex-1]；开 N=clampConcurrency(settings.concurrency) 个 worker 轮流取段
   translateOne(paragraphIndex)     // states[i]=loading → api.translate → 写 translations 与 allTranslations；cached 则 cachedCount+1
@@ -323,14 +370,14 @@ actions:
 ### 6.2 组件
 | 组件 | Props | Emits | 要点 |
 |------|-------|-------|------|
-| `ReaderView` | — | — | 组合 Toolbar / ErrorBanner / 段落对列表 / StatusBar；监听 ←/→ |
+| `ReaderView` | — | — | 组合 Toolbar / ErrorBanner / 段落对列表 / StatusBar；监听 ←/→；④b 阅读区滚动时取「顶部第一个没滚出的段」调 `setCurrentParagraph`，`scrollTarget` 变化时把该段 `scrollIntoView`；`ParagraphPair` 带 `data-para`；`hint` 走 `InfoBanner kind="info"` |
 | `ParagraphPair` | `original: string; translation?: Translation; state: ParaState; errorMessage?: string` | `retry` | `display:flex`，两栏各 `flex: 1 1 50%; min-width: 0`，行高取较高者 |
 | `TranslationBlock` | 同上（去掉 original） | `retry` | idle：无内容；loading：骨架 2 行；error：红字 + 「重试」按钮；ready：译文 + 可选注释列表 |
 | `SkeletonLines` | `lines?: number` | — | 流光动画 1.4s |
-| `Toolbar` | `bookTitle, chapterTitle; chapterIndex/chapterCount; canPrev/canNext; tocOpen; fontSize; dark` | `prev/next/open/toggleToc/zoomIn/zoomOut/toggleTheme/openSettings` | `-webkit-app-region: drag` 只在外壳；按钮 `no-drag`；③ 加 A−/A+ · ☾/☀ · 「设置」 |
+| `Toolbar` | `bookTitle, chapterTitle; chapterIndex/chapterCount; canPrev/canNext; tocOpen; fontSize; dark` | `prev/next/open/backToShelf/toggleToc/zoomIn/zoomOut/toggleTheme/openSettings` | `-webkit-app-region: drag` 只在外壳；按钮 `no-drag`；③ 加 A−/A+ · ☾/☀ · 「设置」；④b 左侧「书架」（backToShelf）+「导入书籍」（open） |
 | `StatusBar` | `done/total/cached: number; model: string; busy; configured` | `openSettings` | 「已译 n / m 段 · 缓存 k · 模型」；未配置时「去设置」→ 打开设置页 |
 | `InfoBanner` | `message: string; actionLabel?: string; kind?: 'error' \| 'info'` | `action` | 错误横幅与提示共用一个组件；CONFIG 错误的「打开设置」= 打开设置页（③，替代 showFile） |
-| `OpenBookScreen` | — | — | 无书时的首页；未配置时「打开设置」 |
+| `Bookshelf` ④b | — | — | 无书时的首页（替代已删除的 OpenBookScreen）：挂载时 `shelf.load()`；空书架显示导入引导（写明复制进书库、原文件不动）；每本书一行 = 书名 / 格式 / 章数 / 读到的章 / 相对时间，点行 `shelf.open`；文件不在则整行标灰；「移除」两步确认，5 秒超时复原，同一时刻只有一行在确认；底部显示书库路径 +「打开书库文件夹」；未配置模型时提示「打开设置」。本页失败只走 `shelf.notice` 横幅 |
 | `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉 = DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义，切换时地址与默认模型名一起换、用户自填的保留；模型名是**下拉** = 预设静态候选 ∪ 该主机「拉取列表」结果 ∪ 末项「手动输入…」，当前模型不在候选里时自动落到手动输入并预填；预设没有静态候选（豆包 / Ollama / 自定义）且该主机存过 key 时，面板打开或切到该预设会**自动拉取一次**，拉过（含失败）不再自动拉；key 输入框留空 = 不改，提示"这家服务已保存：sk-\*\*\*\*1234"按表单里的地址显示；「测试连接」「保存模型设置」）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
 
 ### 6.3 `useSettingsStore`（③）
@@ -372,6 +419,7 @@ actions:
 | `main/services/llmClient` | 注入 fetch：成功、CONFIG 不重试、429 重试两次后成功、超时 → NETWORK | 真实网络 |
 | `main/services/settingsFile` | 缺文件 → 默认模板；缺字段补齐 | — |
 | `main/services/bookService` | 注入 readBytes：正常解析、文件不存在、0 段、未知 bookId | Electron dialog |
+| `main/services/library`、`shelfService`、`ipc/shelf` | 注入内存 fs / exists / now：去重、复制失败清理、损坏当空、重定位保留进度、导入五步短路 | Electron dialog |
 | `main/ipc/wrap` | 异常 → `{ ok:false, error }`，成功 → `{ ok:true, value }` | — |
 | renderer `api/guard` | `unwrap` 对 ok/false 两种结果 | IPC 本身 |
 | renderer `ParagraphPair` | 四态渲染 + retry 事件 | IPC、Electron |
@@ -391,7 +439,7 @@ actions:
 
 ## 10. 自审
 
-**PRD 覆盖（bet① 内）**：FR-01（限 TXT/MD）→ `dialog:openBook`；FR-02（TXT/MD 部分）→ `parsePlainText` + `splitLong`；FR-06 → 错误矩阵；FR-07（无目录栏，bet④ 补）→ `Toolbar` 章节名 + 切换；FR-08 → `ParagraphPair`；FR-09（按钮 + ←/→）→ `ReaderView`；FR-15（并发 1）→ `translateAll`；FR-16（去重在 bet②）→ `TranslationBlock`；FR-18（自动重试 + 手动重试）→ `llmClient` + `retry`；FR-19 → `ErrorBanner`；FR-20 → `SettingsStatus`；FR-21（缓存计数在 bet②）→ `StatusBar`。
+**PRD 覆盖（bet① 内）**：FR-01（限 TXT/MD）→ `dialog:openBook`（④b 起改名 `dialog:importBook` 并改为复制进书库）；FR-02（TXT/MD 部分）→ `parsePlainText` + `splitLong`；FR-06 → 错误矩阵；FR-07（无目录栏，bet④ 补）→ `Toolbar` 章节名 + 切换；FR-08 → `ParagraphPair`；FR-09（按钮 + ←/→）→ `ReaderView`；FR-15（并发 1）→ `translateAll`；FR-16（去重在 bet②）→ `TranslationBlock`；FR-18（自动重试 + 手动重试）→ `llmClient` + `retry`；FR-19 → `ErrorBanner`；FR-20 → `SettingsStatus`；FR-21（缓存计数在 bet②）→ `StatusBar`。
 **bet① 明确不覆盖**：FR-03/04/05/10/11/12/13/14/17/21(缓存)/22–28 → 见 §0 切片表。
 **占位符扫描**：无 TBD。
 **类型一致性**：`TranslateRequest` / `Translation` / `AppError` / `SettingsStatus` 在 §2–§6 名称一致；`ParaState` 四值与组件 Props 一致。
@@ -403,4 +451,4 @@ actions:
 | bet① 并发 | 设计文档 §15 写"单段翻译" | 队列并发 1、顺序推进 | 先走通再加速；bet② 改 4 |
 | 密钥存储 | 设计文档 §5 写 safeStorage | bet① 读明文 `settings.json` | safeStorage 在 bet③ 验证可用性后再上；明文文件位于用户目录、已 gitignore |
 | 色卡变量名 | 开发技能 `ui-design.md` 旧名（`--bg-elevated` 等） | 采用 UI Spec 12 角色名 | 技能文档待同步更新（bet① Task 1 顺手改） |
-| 章节目录栏 | FR-07 要求 | bet① 只在工具栏显示章节名与上下章 | 目录栏依赖章节元信息展示，bet④ 做书架时一起做 |
+| 章节目录栏 | FR-07 要求 | bet① 只在工具栏显示章节名与上下章 | 目录栏依赖章节元信息展示，bet④ 做书架时一起做（已做：`ChapterList.vue`，工具栏「目录」开关） |
