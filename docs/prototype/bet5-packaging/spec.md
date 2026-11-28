@@ -42,7 +42,9 @@
 
 **现状**：开发版的数据在 `%APPDATA%\bilingual-reader`（`settings.json`、`shelf.json`、`cache/translations.json`、Chromium 的 Local Storage 等）。
 
-**风险**：Electron 找数据目录用的是应用名，而应用名优先取 `productName`。安装版的名字是「双语对照阅读器」，按规则它会去用 `%APPDATA%\双语对照阅读器`——打开是空书架、要重填密钥。**这一条是按文档规则推的，没有实测，实施时第一步先验证**（见 §6.1）。
+**风险**：Electron 找数据目录用的是应用名，而应用名优先取 `productName`。安装版的名字是「双语对照阅读器」，按规则它会去用 `%APPDATA%\双语对照阅读器`——打开是空书架、要重填密钥。
+
+> **实测结果（2026-11-29，Task 1 探针，结论「乙」）：这条推断不成立。** 启动免安装版后 `%APPDATA%` 下没有新建目录，数据仍落在 `%APPDATA%\bilingual-reader`——Electron 在这里取的是包名。**所以本节的做法不执行**，只保留 `index.ts` 里一句注释说明原因。详见 `.pm-wiki/log.md`。以下原文保留，作为"按文档规则推断、被实测推翻"的记录。
 
 **做法**（验证确认目录确实会变才做；没变则只加一行注释说明）：
 

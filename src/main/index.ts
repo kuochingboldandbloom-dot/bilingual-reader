@@ -58,6 +58,9 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  // 数据目录 = %APPDATA%\bilingual-reader。安装版的产品名是「双语对照阅读器」，
+  // 但 Electron 取的是包名（app.asar 里 package.json 的 name），所以开发版和安装版
+  // 共用同一个目录——2026-11-29 打包实测，见 .pm-wiki/log.md bet⑤ Task 1。
   const userData = app.getPath('userData')
   const secrets = createSecretStore(safeStorage)
   ensureSettingsFile(userData)
