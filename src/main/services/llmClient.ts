@@ -111,7 +111,7 @@ export async function chatContent(
   throw appError('SERVER', withDetail(`模型服务错误（HTTP ${res.status}）`), res.status)
 }
 
-/** 从错误响应里取服务器的说明文字（OpenAI 兼容格式 `{error:{message}}`，兜底 `{message}`），去掉 request_id，最多 120 字 */
+/** 从错误响应里取服务器的说明文字（OpenAI 兼容格式 `{error:{message}}`，兜底 `{message}`），去掉 request id，最多 120 字 */
 async function serverDetail(res: Response): Promise<string> {
   try {
     const j = (await res.json()) as { error?: { message?: unknown }; message?: unknown }
@@ -119,6 +119,7 @@ async function serverDetail(res: Response): Promise<string> {
     if (typeof m !== 'string') return ''
     return m
       .replace(/\s*\(request_id:[^)]*\)?/gi, '')
+      .replace(/[\s,，;；]*request\s*id:?\s*\S+\s*$/i, '')
       .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 120)

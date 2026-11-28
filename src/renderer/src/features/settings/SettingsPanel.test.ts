@@ -24,7 +24,12 @@ const view = {
   },
   hasApiKey: true,
   apiKeyMasked: 'sk-****1234',
-  reader: { fontSize: 17, lineSpacing: 'normal' as const, theme: 'system' as const, palette: 'paper' as const },
+  reader: {
+    fontSize: 17,
+    lineSpacing: 'normal' as const,
+    theme: 'system' as const,
+    palette: 'paper' as const
+  },
   settingsPath: 'C:/x/settings.json',
   secureStorage: true
 }
@@ -73,13 +78,27 @@ describe('SettingsPanel', () => {
   })
 
   it('保存失败不关闭，显示原因', async () => {
-    vi.mocked(settingsApi.save).mockRejectedValueOnce({ code: 'CONFIG', message: '接口地址必须以 http:// 或 https:// 开头', retryable: false })
+    vi.mocked(settingsApi.save).mockRejectedValueOnce({
+      code: 'CONFIG',
+      message: '接口地址必须以 http:// 或 https:// 开头',
+      retryable: false
+    })
     const w = mount(SettingsPanel, { attachTo: document.body })
     await w.find('[data-testid="save"]').trigger('click')
     await flushPromises()
     expect(w.emitted('close')).toBeUndefined()
     expect(w.text()).toContain('接口地址必须')
     w.unmount()
+  })
+
+  it('切预设：地址与预设默认模型名一起换，并显示该预设的填写提示', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await w.find('select').setValue('doubao')
+    expect((w.find('[data-testid="baseurl"]').element as HTMLInputElement).value).toBe(
+      'https://ark.cn-beijing.volces.com/api/v3'
+    )
+    expect((w.find('[data-testid="model"]').element as HTMLInputElement).value).toBe('')
+    expect(w.text()).toContain('接入点')
   })
 
   it('清空缓存需要点两次', async () => {

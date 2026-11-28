@@ -97,15 +97,20 @@ describe('chatJson', () => {
   it('其他失败状态也尽量带上服务器原因', async () => {
     const f: FetchLike = async () =>
       new Response(
-        JSON.stringify({ error: { message: 'Model Not Exist (request_id: abc-123)' } }),
+        JSON.stringify({
+          error: {
+            message:
+              'The model or endpoint deepseek-flash does not exist or you do not have access to it. Request id: 0217958302633875dcdee1d'
+          }
+        }),
         { status: 500 }
       )
     await expect(chatJson(settings, messages, f)).rejects.toMatchObject({
       code: 'SERVER',
-      message: expect.stringContaining('Model Not Exist')
+      message: expect.stringContaining('does not exist')
     })
     await expect(chatJson(settings, messages, f)).rejects.toMatchObject({
-      message: expect.not.stringContaining('request_id')
+      message: expect.not.stringContaining('Request id')
     })
   })
 

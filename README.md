@@ -40,7 +40,7 @@ npm install --legacy-peer-deps
 | 预设 | 接口地址 | 说明 |
 |------|---------|------|
 | DeepSeek | `https://api.deepseek.com` | 默认；费用极低，一本 6 万词的小说大约几分钱 |
-| 豆包 | `https://ark.cn-beijing.volces.com/api/v3` | 火山方舟，模型名填接入点 ID 或模型名 |
+| 豆包 | `https://ark.cn-beijing.volces.com/api/v3` | 火山方舟：模型名填控制台的推理接入点 ID（`ep-…`）或 Model ID，key 用方舟自己的 API Key（与 DeepSeek 不通用） |
 | Ollama | `http://localhost:11434/v1` | 本地模型，key 可随便填 |
 | 自定义 | 手填 | 任何 OpenAI 兼容接口 |
 

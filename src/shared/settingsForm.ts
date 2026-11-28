@@ -5,17 +5,67 @@ import type { LlmSettings, ReaderSettings } from './types'
 
 export type LlmPublic = Omit<LlmSettings, 'apiKey'>
 
-export const LLM_PRESETS = [
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com' },
-  { id: 'doubao', label: '豆包（火山方舟）', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
-  { id: 'ollama', label: 'Ollama（本机）', baseUrl: 'http://localhost:11434/v1' },
-  { id: 'custom', label: '自定义', baseUrl: '' }
-] as const
-export type PresetId = (typeof LLM_PRESETS)[number]['id']
+export type PresetId = 'deepseek' | 'doubao' | 'ollama' | 'custom'
+
+export interface LlmPreset {
+  id: PresetId
+  label: string
+  baseUrl: string
+  /** 该预设的默认模型名；'' 表示必须由用户填（如方舟的接入点 ID） */
+  model: string
+  /** 模型名输入框下方的提示，'' 不显示 */
+  modelHint: string
+  /** key 输入框下方的提示，'' 不显示 */
+  keyHint: string
+}
+
+export const LLM_PRESETS: readonly LlmPreset[] = [
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+    modelHint: '',
+    keyHint: '在 platform.deepseek.com 的「API Keys」页创建'
+  },
+  {
+    id: 'doubao',
+    label: '豆包（火山方舟）',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: '',
+    modelHint:
+      '填方舟控制台的推理接入点 ID（ep- 开头）或 Model ID（如 doubao-seed-2-1-pro-260915），需先在「开通管理」里开通该模型',
+    keyHint: '在方舟控制台「API Key 管理」创建；与 DeepSeek 的 key 不通用'
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama（本机）',
+    baseUrl: 'http://localhost:11434/v1',
+    model: '',
+    modelHint: '填 `ollama list` 里的模型名，如 qwen3:8b',
+    keyHint: '本机模型不校验 key，随便填一个即可'
+  },
+  { id: 'custom', label: '自定义', baseUrl: '', model: '', modelHint: '', keyHint: '' }
+]
 
 export function presetIdOf(baseUrl: string): PresetId {
   const norm = baseUrl.trim().replace(/\/+$/, '')
   return LLM_PRESETS.find((p) => p.id !== 'custom' && p.baseUrl === norm)?.id ?? 'custom'
+}
+
+/**
+ * 切换预设：地址一定换；模型名若是"某个预设的默认值"或为空就跟着换，
+ * 用户自己填的（微调名、接入点 ID）保留。自定义预设不改任何字段。
+ */
+export function applyPreset(
+  cur: { baseUrl: string; model: string },
+  id: PresetId
+): { baseUrl: string; model: string } {
+  const next = LLM_PRESETS.find((p) => p.id === id)
+  if (!next || next.id === 'custom') return cur
+  const m = cur.model.trim()
+  const isPresetModel = m === '' || LLM_PRESETS.some((p) => p.model !== '' && p.model === m)
+  return { baseUrl: next.baseUrl, model: isPresetModel ? next.model : cur.model }
 }
 
 const num = (v: unknown, fallback: number, min: number, max: number, integer = false): number => {

@@ -2,7 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { LineSpacing, PaletteId, SettingsPatch, ThemeMode } from '@shared/types'
 import { FONT_MAX, FONT_MIN, LINE_SPACINGS, PALETTES, THEMES } from '@shared/appearance'
-import { LLM_PRESETS, formatBytes, presetIdOf } from '@shared/settingsForm'
+import {
+  LLM_PRESETS,
+  applyPreset,
+  formatBytes,
+  presetIdOf,
+  type PresetId
+} from '@shared/settingsForm'
 import { shellApi } from '@renderer/api'
 import { useSettingsStore } from '@renderer/stores/useSettingsStore'
 
@@ -27,9 +33,9 @@ watch(
 )
 
 const presetId = computed(() => presetIdOf(form.baseUrl))
+const preset = computed(() => LLM_PRESETS.find((p) => p.id === presetId.value))
 function onPreset(id: string): void {
-  const p = LLM_PRESETS.find((x) => x.id === id)
-  if (p && p.id !== 'custom') form.baseUrl = p.baseUrl
+  Object.assign(form, applyPreset(form, id as PresetId))
 }
 
 const toInt = (v: string | number): number => Math.trunc(Number(v))
@@ -103,7 +109,9 @@ onBeforeUnmount(() => {
     <aside class="sp-panel" role="dialog" aria-label="设置">
       <header class="sp-head">
         <h2>设置</h2>
-        <button type="button" class="sp-btn" title="关闭（Esc）" @click="emit('close')">关闭</button>
+        <button type="button" class="sp-btn" title="关闭（Esc）" @click="emit('close')">
+          关闭
+        </button>
       </header>
 
       <div class="sp-body">
@@ -113,18 +121,34 @@ onBeforeUnmount(() => {
           <h3>模型</h3>
           <label class="sp-field">
             <span>服务预设</span>
-            <select :value="presetId" @change="onPreset(($event.target as HTMLSelectElement).value)">
+            <select
+              :value="presetId"
+              @change="onPreset(($event.target as HTMLSelectElement).value)"
+            >
               <option v-for="p in LLM_PRESETS" :key="p.id" :value="p.id">{{ p.label }}</option>
             </select>
           </label>
           <label class="sp-field">
             <span>接口地址 baseUrl</span>
-            <input v-model="form.baseUrl" type="text" spellcheck="false" placeholder="https://api.deepseek.com" />
+            <input
+              v-model="form.baseUrl"
+              data-testid="baseurl"
+              type="text"
+              spellcheck="false"
+              placeholder="https://api.deepseek.com"
+            />
           </label>
           <label class="sp-field">
             <span>模型名</span>
-            <input v-model="form.model" type="text" spellcheck="false" placeholder="deepseek-flash" />
+            <input
+              v-model="form.model"
+              data-testid="model"
+              type="text"
+              spellcheck="false"
+              placeholder="deepseek-flash"
+            />
           </label>
+          <p v-if="preset?.modelHint" class="sp-hint sp-under">{{ preset.modelHint }}</p>
           <label class="sp-field">
             <span>API Key</span>
             <input
@@ -136,9 +160,16 @@ onBeforeUnmount(() => {
               :placeholder="settings.view?.hasApiKey ? '留空则不修改' : '粘贴你的 key'"
             />
           </label>
+          <p v-if="preset?.keyHint" class="sp-hint sp-under">{{ preset.keyHint }}</p>
           <p class="sp-hint">
-            <template v-if="settings.view?.hasApiKey">已保存：{{ settings.view.apiKeyMasked }}。</template>
-            密钥只存本机，{{ settings.view?.secureStorage ? '经系统加密后写入 settings.json' : '以明文写入 settings.json（本机不支持系统加密）' }}。
+            <template v-if="settings.view?.hasApiKey"
+              >已保存：{{ settings.view.apiKeyMasked }}。</template
+            >
+            密钥只存本机，{{
+              settings.view?.secureStorage
+                ? '经系统加密后写入 settings.json'
+                : '以明文写入 settings.json（本机不支持系统加密）'
+            }}。
           </p>
           <div class="sp-row">
             <label class="sp-field sp-sm">
@@ -155,10 +186,21 @@ onBeforeUnmount(() => {
             </label>
           </div>
           <div class="sp-actions">
-            <button type="button" class="sp-btn" :disabled="settings.testState === 'running'" @click="runTest">
+            <button
+              type="button"
+              class="sp-btn"
+              :disabled="settings.testState === 'running'"
+              @click="runTest"
+            >
               {{ settings.testState === 'running' ? '测试中…' : '测试连接' }}
             </button>
-            <button type="button" class="sp-btn sp-primary" data-testid="save" :disabled="settings.saving" @click="save">
+            <button
+              type="button"
+              class="sp-btn sp-primary"
+              data-testid="save"
+              :disabled="settings.saving"
+              @click="save"
+            >
               {{ settings.saving ? '保存中…' : '保存模型设置' }}
             </button>
           </div>
@@ -243,13 +285,16 @@ onBeforeUnmount(() => {
         <section class="sp-section">
           <h3>数据</h3>
           <p class="sp-hint">
-            译文缓存 {{ settings.cache?.count ?? 0 }} 条 · {{ formatBytes(settings.cache?.bytes ?? 0) }}。清空后再次打开的书会重新翻译。
+            译文缓存 {{ settings.cache?.count ?? 0 }} 条 ·
+            {{ formatBytes(settings.cache?.bytes ?? 0) }}。清空后再次打开的书会重新翻译。
           </p>
           <div class="sp-actions">
             <button type="button" class="sp-btn" data-testid="clear-cache" @click="clearCache">
               {{ confirmClear ? '确认清空？' : '清空缓存' }}
             </button>
-            <button type="button" class="sp-btn" @click="shellApi.openUserData()">打开数据文件夹</button>
+            <button type="button" class="sp-btn" @click="shellApi.openUserData()">
+              打开数据文件夹
+            </button>
           </div>
           <p class="sp-hint sp-path">配置文件：{{ settings.view?.settingsPath }}</p>
         </section>
@@ -356,6 +401,9 @@ onBeforeUnmount(() => {
 }
 .sp-path {
   overflow-wrap: anywhere;
+}
+.sp-under {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3) calc(112px + var(--space-3));
 }
 .sp-actions {
   display: flex;

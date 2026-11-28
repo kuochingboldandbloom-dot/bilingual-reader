@@ -4,7 +4,8 @@ import {
   sanitizeReader,
   maskKey,
   presetIdOf,
-  formatBytes
+  formatBytes,
+  applyPreset
 } from './settingsForm'
 import { DEFAULT_READER } from './types'
 
@@ -66,5 +67,15 @@ describe('maskKey / presetIdOf / formatBytes', () => {
     expect(formatBytes(0)).toBe('0 B')
     expect(formatBytes(1536)).toBe('1.5 KB')
     expect(formatBytes(2 * 1024 * 1024)).toBe('2.0 MB')
+  })
+  it('applyPreset：模型名是某个预设的默认值（或为空）就跟着换；用户自己填的保留；自定义不动', () => {
+    const cur = { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' }
+    const toDoubao = applyPreset(cur, 'doubao')
+    expect(toDoubao.baseUrl).toBe('https://ark.cn-beijing.volces.com/api/v3')
+    expect(toDoubao.model).toBe('') // 豆包必须由用户填接入点 / Model ID
+    expect(applyPreset(toDoubao, 'deepseek').model).toBe('deepseek-flash')
+    const own = { baseUrl: 'https://api.deepseek.com', model: 'my-finetune' }
+    expect(applyPreset(own, 'doubao').model).toBe('my-finetune')
+    expect(applyPreset(own, 'custom')).toEqual(own)
   })
 })
