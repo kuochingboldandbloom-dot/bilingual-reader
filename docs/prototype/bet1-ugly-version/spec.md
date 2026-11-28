@@ -154,7 +154,7 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 | `shelf:info` ④b | — | `ShelfInfo` | 书库文件夹路径（书架底部显示） |
 | `shelf:open` ④b | `{ bookId }` | `BookMeta` | 从书架打开：以记录里的书库路径解析并登记 |
 | `shelf:relocate` ④b | `{ bookId }` | `ShelfEntry \| null` | 文件不在书库时弹对话框让用户重新找到；选中文件按导入规则复制回书库，**保留原进度**；取消返回 null |
-| `shelf:remove` ④b | `{ bookId }` | `ShelfEntry[]` | 只删书架记录，不删书库副本与译文缓存；返回新列表 |
+| `shelf:remove` ④b | `{ bookId }` | `ShelfEntry[]` | 只删书架记录，不删书库副本与译文缓存；读到的位置挪进 shelf.json 的 `remembered`，同一本书再导入时接回。返回新列表 |
 | `shelf:saveProgress` ④b | `{ bookId, progress }` | `void` | 渲染层切章立刻调、滚动每秒至多一次 |
 | `translate:paragraph` | `TranslateRequest` | `TranslateResult`（= `Translation & { cached: boolean }`） | 主进程查设置 → 查缓存 → 命中返回（`cached: true`）/ 未命中调 LLM 并写缓存；错误抛 `AppError`（bet②） |
 | `settings:status` | — | `SettingsStatus` | 阅读页用：configured / model / concurrency / settingsPath |
@@ -247,12 +247,15 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }
    - TXT：行匹配 `^(?:chapter|part|book|prologue|epilogue)\s+([ivxlc\d]+|[a-z][a-z' -]{0,30})\s*$`（忽略大小写）为章标题；
    - 命中的标题数 < 2 → 退路：连续 ≥ 3 个空行作为分隔；仍 < 2 章 → 单章「全文」。
 3. 每章正文按空行切段；MD 去除行首 `>`、`- `、`* `、`+ `、`#`，代码围栏 ```` ``` ```` 内整体保留；每段 `trim`，空段丢弃。
-4. 每段过 `splitLong`（≤ 700 字符）后 flatten；重编 `index` 从 0 连续。
+4. 每段过 `splitLong`（目标 ≤ 700 字符；单句超长例外，见 4.3）后 flatten；重编 `index` 从 0 连续。
 5. 返回 `Chapter[]`，`title` 取标题行文本（无标题时「第 N 节」）。
 
-### 4.3 `splitLong(text, maxLen = 700): string[]`
-移植 `spikes/lib/epub.mjs` 的无丢失版本：惰性匹配句末标点 → 合并到 ≤ maxLen → 单句超长在空格处硬切。
-**不变量**：`squash(pieces.join(' ')) === squash(text)`，测试必含 `(括号)、“引号”、Mr. 缩写、无句号长句` 四种探针。
+### 4.3 `splitLong(text, maxLen = 700, hardMaxLen = 2000): string[]`
+移植 `spikes/lib/epub.mjs` 的无丢失版本：惰性匹配句末标点 → 合并到 ≤ maxLen → 单句超长的处理（**2026-11-28 修订**）：
+- 句末 = 句末标点（+ 闭合引号 / 括号）+ 空白，且空白后**不是小写字母**（`? she asked`、`Mr. Ramsay` 都不算句末）。
+- 单句本身 > maxLen：在最靠近中间的**分号 / 破折号 / 冒号**处切（切口离两头 ≥ 40 字；破折号紧贴下一个词时切在破折号之前，不吞字符）；都没有 → **整句保留**。不再在句子中间的空格处硬切。
+- 只有 > hardMaxLen 且无处可切才退回空格硬切（防请求超时；正常英文散文到不了）。
+**不变量**：`squash(pieces.join(' ')) === squash(text)`，测试必含 `(括号)、“引号”、Mr. 缩写、无句号长句` 四种探针，以及伍尔芙式长句（破折号 / 分号切口、不硬切）。
 
 ### 4.4 `parseTranslation(raw: string): { translation: string; notes: Note[]; strict: boolean }`
 依次尝试：直接 `JSON.parse` → 剥 ```` ``` ```` 围栏 → 抽取第一个 `{…}`。都失败则 `{ translation: raw.trim(), notes: [], strict: false }`。notes 只保留同时有 `term` 与 `note` 的项，最多 2 条。
