@@ -1,17 +1,27 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { parseEpub } from './parseEpub'
 
 type Chapters = ReturnType<typeof parseEpub>['chapters']
 
-const load = (name: string): Uint8Array =>
-  readFileSync(resolve(process.cwd(), 'tests/fixtures/epub', name))
+/**
+ * 三本样本不入库（商业出版版本，见 .gitignore）。本机把 spikes/fixtures 的 EPUB 复制到
+ * tests/fixtures/epub 即可跑；文件缺失时整组跳过，而不是让别的克隆报红。
+ */
+const FIXTURES = resolve(process.cwd(), 'tests/fixtures/epub')
+const NAMES = ['huckfinn.epub', 'lighthouse.epub', 'oldman.epub'] as const
+const haveFixtures = NAMES.every((n) => existsSync(resolve(FIXTURES, n)))
+
+const load = (name: string): Uint8Array => readFileSync(resolve(FIXTURES, name))
 const body = (r: ReturnType<typeof parseEpub>): Chapters =>
   r.chapters.filter((c) => c.kind !== 'front')
 
 // 基准答案来自 spikes/r1-epub/out/report.md（公版书， Gutenberg #76、#144、#2487 系）
-describe('parseEpub · 真书', () => {
+describe.skipIf(!haveFixtures)('parseEpub · 真书', () => {
+  it('三本样本都在（否则本组静默跳过，不会有人发现）', () => {
+    expect(haveFixtures).toBe(true)
+  })
   it('Huck Finn：目录 47 叶子，去掉目录页 Contents 后 46 个正文章，末章是 Chapter the Last', () => {
     const r = parseEpub(load('huckfinn.epub'))
     expect(r.title).toMatch(/Huckleberry Finn/i)

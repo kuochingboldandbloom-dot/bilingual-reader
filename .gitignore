@@ -5,6 +5,8 @@ dist/
 *.tsbuildinfo
 *.local
 spikes/fixtures/
+# EPUB 测试样本是个人藏书里的商业出版版本，不入库；本机从 spikes/fixtures 复制到这里
+tests/fixtures/epub/
 spikes/**/node_modules/
 spikes/**/.env
 spikes/**/out/*.json
