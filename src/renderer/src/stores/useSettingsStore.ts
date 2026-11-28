@@ -4,11 +4,13 @@ import type {
   AppError,
   CacheStats,
   ConnectionTestForm,
+  ListModelsForm,
   SettingsPatch,
   SettingsView,
   ThemeMode
 } from '@shared/types'
 import { FONT_MAX, FONT_MIN, resolveTheme } from '@shared/appearance'
+import { hostOf } from '@shared/settingsForm'
 import { cacheApi, settingsApi } from '@renderer/api'
 import { applyAppearance, systemPrefersDark } from '@renderer/features/settings/appearance'
 import { useReaderStore } from './useReaderStore'
@@ -23,14 +25,19 @@ export const useSettingsStore = defineStore('settings', () => {
   const testState = ref<'idle' | 'running' | 'ok' | 'error'>('idle')
   const testMessage = ref('')
 
-  const configured = computed(() => view.value?.hasApiKey ?? false)
+  /** 当前配置那家服务（按 baseUrl 主机名）有没有 key */
+  const configured = computed(() => {
+    const v = view.value
+    return !!v && !!v.keyMasks[hostOf(v.llm.baseUrl)]
+  })
   const reader = computed(() => view.value?.reader)
   const isDark = computed(
     () => !!reader.value && resolveTheme(reader.value.theme, systemPrefersDark()) === 'dark'
   )
 
   function apply(): void {
-    if (view.value) applyAppearance(document.documentElement, view.value.reader, systemPrefersDark())
+    if (view.value)
+      applyAppearance(document.documentElement, view.value.reader, systemPrefersDark())
   }
 
   async function load(): Promise<void> {
@@ -83,6 +90,35 @@ export const useSettingsStore = defineStore('settings', () => {
     await loadCache()
   }
 
+  /** 主机名 → 拉取过的模型列表（只存内存，重开程序清空） */
+  const modelsByHost = ref<Record<string, string[]>>({})
+  const modelsState = ref<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const modelsMessage = ref('')
+
+  /** 某个服务已保存 key 的掩码（按表单里的地址查，切预设立刻变） */
+  const keyMask = (baseUrl: string): string => view.value?.keyMasks[hostOf(baseUrl)] ?? ''
+  const modelsFor = (baseUrl: string): string[] => modelsByHost.value[hostOf(baseUrl)] ?? []
+
+  /** 从服务的 /models 拉列表；失败只记原因，不影响手动输入 */
+  async function listModels(form: ListModelsForm): Promise<void> {
+    modelsState.value = 'loading'
+    modelsMessage.value = ''
+    try {
+      const list = await settingsApi.listModels({
+        baseUrl: form.baseUrl,
+        apiKey: form.apiKey?.trim() ?? ''
+      })
+      modelsByHost.value = { ...modelsByHost.value, [hostOf(form.baseUrl)]: list }
+      modelsState.value = 'done'
+      modelsMessage.value = list.length
+        ? `已拉取 ${list.length} 个模型`
+        : '服务返回了空列表，请手动输入'
+    } catch (e) {
+      modelsState.value = 'error'
+      modelsMessage.value = (e as AppError).message
+    }
+  }
+
   async function zoom(delta: number): Promise<void> {
     const cur = reader.value?.fontSize ?? 17
     const next = Math.min(FONT_MAX, Math.max(FONT_MIN, cur + delta))
@@ -116,6 +152,11 @@ export const useSettingsStore = defineStore('settings', () => {
     save,
     test,
     clearCache,
+    modelsState,
+    modelsMessage,
+    keyMask,
+    modelsFor,
+    listModels,
     zoom,
     toggleTheme,
     setTheme
