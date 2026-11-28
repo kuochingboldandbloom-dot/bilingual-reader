@@ -57,22 +57,41 @@ function recordOf(raw: unknown): ShelfRecord | null {
   }
 }
 
+/** shelf.json 的形状：books 是书架；remembered 是被移除的书读到哪里（按 id），重新导入时接回去 */
+interface ShelfFile {
+  books: ShelfRecord[]
+  remembered: Record<string, ReadingProgress>
+}
+
 export function createShelfService(deps: ShelfServiceDeps): ShelfService {
   const { shelfPath } = deps
   const exists = deps.exists ?? existsSync
   const now = deps.now ?? Date.now
 
-  function load(): ShelfRecord[] {
+  function load(): ShelfFile {
     try {
-      const raw = JSON.parse(readFileSync(shelfPath, 'utf8')) as { books?: unknown }
-      if (!Array.isArray(raw.books)) return []
-      return raw.books.map(recordOf).filter((r): r is ShelfRecord => r !== null)
+      const raw = JSON.parse(readFileSync(shelfPath, 'utf8')) as {
+        books?: unknown
+        remembered?: unknown
+      }
+      if (!Array.isArray(raw.books)) return { books: [], remembered: {} }
+      const remembered: Record<string, ReadingProgress> = {}
+      if (raw.remembered && typeof raw.remembered === 'object') {
+        for (const [id, p] of Object.entries(raw.remembered)) {
+          const ok = progressOf(p)
+          if (ok) remembered[id] = ok
+        }
+      }
+      return {
+        books: raw.books.map(recordOf).filter((r): r is ShelfRecord => r !== null),
+        remembered
+      }
     } catch {
-      return []
+      return { books: [], remembered: {} }
     }
   }
-  function save(records: ShelfRecord[]): void {
-    const text = JSON.stringify({ version: 1, books: records }, null, 2) + '\n'
+  function save(file: ShelfFile): void {
+    const text = JSON.stringify({ version: 1, ...file }, null, 2) + '\n'
     writeFileSync(shelfPath, text, 'utf8')
   }
   function entryOf(r: ShelfRecord): ShelfEntry {
@@ -91,19 +110,23 @@ export function createShelfService(deps: ShelfServiceDeps): ShelfService {
     records.findIndex((r) => r.id === bookId)
 
   function list(): ShelfEntry[] {
-    return [...load()].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(entryOf)
+    const { books } = load()
+    return [...books].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(entryOf)
   }
 
   function pathOf(bookId: string): string | undefined {
-    return load().find((r) => r.id === bookId)?.filePath
+    return load().books.find((r) => r.id === bookId)?.filePath
   }
 
   function touch(meta: BookMeta, filePath: string): boolean {
-    const records = load()
-    const i = indexOf(records, meta.id)
+    const file = load()
+    const i = indexOf(file.books, meta.id)
     const at = now()
     if (i === -1) {
-      records.push({
+      // 这本书之前被移除过：把当时读到的位置接回来
+      const progress = file.remembered[meta.id] ?? null
+      delete file.remembered[meta.id]
+      file.books.push({
         id: meta.id,
         filePath,
         title: meta.title,
@@ -111,49 +134,53 @@ export function createShelfService(deps: ShelfServiceDeps): ShelfService {
         chapterCount: meta.chapterCount,
         addedAt: at,
         lastOpenedAt: at,
-        progress: null
+        progress
       })
-      save(records)
+      save(file)
       return true
     }
-    records[i] = {
-      ...records[i],
+    file.books[i] = {
+      ...file.books[i],
       title: meta.title,
       format: meta.format,
       chapterCount: meta.chapterCount,
       lastOpenedAt: at
     }
-    save(records)
+    save(file)
     return false
   }
 
   function saveProgress(bookId: string, progress: ReadingProgress): void {
-    const records = load()
-    const i = indexOf(records, bookId)
+    const file = load()
+    const i = indexOf(file.books, bookId)
     if (i === -1) return
-    records[i] = { ...records[i], progress: { ...progress } }
-    save(records)
+    file.books[i] = { ...file.books[i], progress: { ...progress } }
+    save(file)
   }
 
   function updatePath(oldId: string, newId: string, newPath: string): void {
-    const records = load()
-    const i = indexOf(records, oldId)
+    const file = load()
+    const i = indexOf(file.books, oldId)
     if (i === -1) return
-    const old = records[i]
-    const j = indexOf(records, newId)
+    const old = file.books[i]
+    const j = indexOf(file.books, newId)
     if (j !== -1 && j !== i) {
-      records[j] = { ...records[j], progress: old.progress ?? records[j].progress }
-      records.splice(i, 1)
+      file.books[j] = { ...file.books[j], progress: old.progress ?? file.books[j].progress }
+      file.books.splice(i, 1)
     } else {
-      records[i] = { ...old, id: newId, filePath: newPath }
+      file.books[i] = { ...old, id: newId, filePath: newPath }
     }
-    save(records)
+    save(file)
   }
 
+  /** 只删书架记录；读到的位置记进 remembered，同一本书再导入时接回。书库副本与译文缓存不归这里管 */
   function remove(bookId: string): ShelfEntry[] {
-    const records = load().filter((r) => r.id !== bookId)
-    save(records)
-    return records.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(entryOf)
+    const file = load()
+    const removed = file.books.find((r) => r.id === bookId)
+    if (removed?.progress) file.remembered[bookId] = removed.progress
+    file.books = file.books.filter((r) => r.id !== bookId)
+    save(file)
+    return [...file.books].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).map(entryOf)
   }
 
   return { list, pathOf, touch, saveProgress, updatePath, remove }

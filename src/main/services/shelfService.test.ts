@@ -89,7 +89,8 @@ describe('shelfService', () => {
           lastOpenedAt: 1000,
           progress: null
         }
-      ]
+      ],
+      remembered: {}
     })
   })
 
@@ -184,5 +185,42 @@ describe('shelfService', () => {
         .list()
         .map((e) => e.title)
     ).toEqual(['B'])
+  })
+
+  it('移除后重新导入同一本书：进度回来，记下的那份随之清掉', () => {
+    const shelf = make()
+    const meta = metaOf('C:/lib/a.epub')
+    shelf.touch(meta, 'C:/lib/a.epub')
+    shelf.saveProgress(meta.id, progress)
+    shelf.remove(meta.id)
+    expect(shelf.list()).toEqual([])
+    expect(make().touch(meta, 'C:/lib/a.epub')).toBe(true)
+    expect(make().list()).toEqual([expect.objectContaining({ id: meta.id, progress })])
+    expect((onDisk() as { remembered: unknown }).remembered).toEqual({})
+  })
+
+  it('移除时没读过：不留任何记下的进度', () => {
+    const shelf = make()
+    const meta = metaOf('C:/lib/a.epub')
+    shelf.touch(meta, 'C:/lib/a.epub')
+    shelf.remove(meta.id)
+    expect((onDisk() as { remembered: unknown }).remembered).toEqual({})
+  })
+
+  it('记下的进度形状不对：当作没读过，坏条目丢弃', () => {
+    const meta = metaOf('C:/lib/a.epub')
+    writeFileSync(
+      shelfPath,
+      JSON.stringify({
+        version: 1,
+        books: [],
+        remembered: { [meta.id]: { chapterIndex: 'x' }, junk: 'junk' }
+      }),
+      'utf8'
+    )
+    const shelf = make()
+    shelf.touch(meta, 'C:/lib/a.epub')
+    expect(shelf.list()[0]?.progress).toBeNull()
+    expect((onDisk() as { remembered: unknown }).remembered).toEqual({})
   })
 })

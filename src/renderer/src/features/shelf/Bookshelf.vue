@@ -58,7 +58,8 @@ onBeforeUnmount(() => clearTimeout(confirmTimer))
         <p class="empty-title">双语对照阅读器</p>
         <p>导入一本 .txt / .md / .epub 书籍：左侧英文原文，右侧中文译文与语境注释。</p>
         <p class="empty-hint">
-          导入会把书复制到「文档\Bilingual Reader Library」，原文件不动；以后从书架打开，并回到上次读到的位置。
+          导入会把书复制到「文档\Bilingual Reader
+          Library」，原文件不动；以后从书架打开，并回到上次读到的位置。
         </p>
         <button type="button" class="shelf-btn" @click="reader.importBook()">导入书籍</button>
         <p v-if="reader.settings && !reader.settings.configured" class="hint">
@@ -84,7 +85,7 @@ onBeforeUnmount(() => clearTimeout(confirmTimer))
             </button>
             <div class="row-side">
               <span v-if="confirmingId === b.id" class="row-note">
-                只从书架移除，不删书库里的副本，译文缓存保留
+                只从书架移除，不删书库里的副本；阅读进度和译文缓存保留，再导入可接着读
               </span>
               <button
                 type="button"
@@ -101,7 +102,12 @@ onBeforeUnmount(() => clearTimeout(confirmTimer))
     </main>
     <footer class="shelf-foot">
       <span data-testid="library-dir">书库：{{ shelf.libraryDir }}</span>
-      <button type="button" class="foot-link" data-testid="open-library" @click="shellApi.openLibrary()">
+      <button
+        type="button"
+        class="foot-link"
+        data-testid="open-library"
+        @click="shellApi.openLibrary()"
+      >
         打开书库文件夹
       </button>
     </footer>

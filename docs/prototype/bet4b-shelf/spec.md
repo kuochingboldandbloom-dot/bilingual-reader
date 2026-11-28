@@ -59,6 +59,7 @@
 
 - `id` = `sha256(filePath).slice(0, 16)`，与 `bookService` 的 `bookId` 同一算法同一值（`bookIdOf` 提为共享函数）。因为路径固定在书库里，同一本书永远同一个 id。
 - `progress` 为 `null` 表示没读过（刚导入）。
+- **验收补充（2026-11-28）**：文件里另有一块 `remembered: { [id]: ReadingProgress }`，记被移除的书读到哪里。`remove` 把进度挪进去；同一本书（同 id）再导入、`touch` 新建记录时接回来并清掉那一项。形状不对的项丢弃。
 - `chapterTitle` 随进度一起存，书架显示"读到 Chapter XII"不用重新解析。
 - 文件不存在、JSON 损坏、字段形状不对的条目 → 跳过该条 / 当空书架，不抛错（与 `settings.json` 一致）；条目在但 `progress` 形状不对 → 这一条保留、进度当作 `null`（书不该因为进度坏了就从书架上消失）。
 
@@ -163,7 +164,7 @@ export function createShelfService(deps: { shelfPath: string; exists?: (p: strin
 | `shelf:info` | — | `ShelfInfo` | 书库文件夹位置，书架底部显示用 |
 | `shelf:open` | `{ bookId }` | `BookMeta` | 路径由主进程从书架取；不在书架 → `FILE_NOT_FOUND`「这本书不在书架里」；文件读不到 → `bookService` 原有的 `FILE_NOT_FOUND`。成功后 `touch`（更新 `lastOpenedAt`） |
 | `shelf:relocate` | `{ bookId }` | `ShelfEntry \| null` | 弹文件对话框；取消返回 `null`；选中的文件走导入流程的 2–5 步（解析源文件 → 定目标 → 需要才复制 → 以书库路径打开），任一步失败 → 原样抛 `AppError`，书架不动；成功后改为 `updatePath` + `touch`，返回更新后的条目 |
-| `shelf:remove` | `{ bookId }` | `ShelfEntry[]` | 删记录，返回新列表。不碰书库里的副本，也不碰译文缓存 |
+| `shelf:remove` | `{ bookId }` | `ShelfEntry[]` | 删记录，返回新列表。不碰书库里的副本，也不碰译文缓存；进度挪进 `remembered`，再导入时接回 |
 | `shelf:saveProgress` | `{ bookId, progress }` | `void` | 入参做形状校验（整数、非负），不合法直接忽略不抛 |
 | `shell:openLibrary` | — | `void` | `shell.openPath(书库目录)`，与现有 `shell:openUserData` 同一写法 |
 
@@ -202,7 +203,7 @@ notice: Ref<AppError | null>          // 重新找到失败时显示在书架顶
 - 空书架：说明文案——"导入一本 .txt / .md / .epub 书籍。导入会把书复制到「文档\Bilingual Reader Library」，原文件不动。"——和「导入书籍」按钮。
 - 每行：书名；第二行 `格式 · N 章`、`读到 {chapterTitle}`、相对时间；右侧「移除」（`hover` / 键盘聚焦可见）。
 - `exists === false`：整行弱化，第二行换成「文件不在书库里 · 重新找到它」，点击行触发 `relocate` 而不是打开。
-- 「移除」两步确认：第一次点变成「确认移除？」（副文案：只从书架移除，不删书库里的副本，译文缓存保留），5 秒无操作复原；第二次点才删。同一时刻只有一行处于确认态。
+- 「移除」两步确认：第一次点变成「确认移除？」（副文案：只从书架移除，不删书库里的副本；阅读进度和译文缓存保留，再导入可接着读），5 秒无操作复原；第二次点才删。同一时刻只有一行处于确认态。
 - 点击行 → `open(id)`。
 - 底部一行小字：「书库：{目录路径}」+「打开书库文件夹」。
 
