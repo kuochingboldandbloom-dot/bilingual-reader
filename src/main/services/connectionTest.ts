@@ -17,7 +17,9 @@ export async function testConnection(
       model: form.model,
       temperature: form.temperature,
       timeoutMs: form.timeoutMs,
-      maxTokens: 8
+      maxTokens: 8,
+      // 这条提示词不含 "json"，开了 json_object DeepSeek 会 400
+      jsonMode: false
     },
     [{ role: 'user', content: 'Reply with exactly: ok' }],
     deps.fetch ?? fetch

@@ -14,6 +14,8 @@ export interface LlmCallOptions {
   timeoutMs: number
   /** 默认 2000；测试连接等场景用小值省钱 */
   maxTokens?: number
+  /** 默认 true 发 `response_format: json_object`。提示词里不含 "json" 时必须关掉——DeepSeek 会直接 400 */
+  jsonMode?: boolean
 }
 
 export interface LlmDeps {
@@ -37,6 +39,7 @@ export function isDeepSeekHost(baseUrl: string): boolean {
 /**
  * 一次 OpenAI 兼容 chat/completions 调用，返回 message.content。
  * 职责边界：只管 HTTP 与状态码 → 错误码的映射，不重试、不解析内容。
+ * 状态码分类：401/403/404/402/400 → CONFIG（不可重试，错误信息带服务器原因）；429 → RATE_LIMIT；其余 → SERVER。
  */
 export async function chatContent(
   opts: LlmCallOptions,
@@ -63,7 +66,7 @@ export async function chatContent(
         temperature: opts.temperature,
         max_tokens: opts.maxTokens ?? 2000,
         ...(isDeepSeekHost(opts.baseUrl) ? { thinking: { type: 'disabled' } } : {}),
-        response_format: { type: 'json_object' }
+        ...(opts.jsonMode === false ? {} : { response_format: { type: 'json_object' } })
       }),
       signal: ctrl.signal
     })
@@ -79,22 +82,49 @@ export async function chatContent(
     clearTimeout(timer)
   }
 
+  if (res.ok) {
+    const content = (await res.json())?.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || !content.trim())
+      throw appError('BAD_OUTPUT', '模型返回了空内容')
+    return content
+  }
+
+  // 失败：把服务器给的原因带出来，用户才看得出是 key、模型名还是请求参数的问题
+  const detail = await serverDetail(res)
+  const withDetail = (msg: string): string => (detail ? `${msg}（${detail}）` : msg)
   if (res.status === 401 || res.status === 403)
-    throw appError('CONFIG', `模型配置有误（HTTP ${res.status}）：请检查 apiKey`, res.status)
+    throw appError(
+      'CONFIG',
+      withDetail(`模型配置有误（HTTP ${res.status}）：请检查 apiKey`),
+      res.status
+    )
   if (res.status === 404)
     throw appError(
       'CONFIG',
-      '接口地址或模型名有误（HTTP 404）：请检查 baseUrl 与 model',
+      withDetail('接口地址或模型名有误（HTTP 404）：请检查 baseUrl 与 model'),
       res.status
     )
   if (res.status === 402) throw appError('CONFIG', '账户余额不足（HTTP 402）', res.status)
+  if (res.status === 400)
+    throw appError('CONFIG', withDetail('模型拒绝了请求（HTTP 400）'), res.status)
   if (res.status === 429) throw appError('RATE_LIMIT', '请求过于频繁（429）', res.status)
-  if (!res.ok) throw appError('SERVER', `模型服务错误（HTTP ${res.status}）`, res.status)
+  throw appError('SERVER', withDetail(`模型服务错误（HTTP ${res.status}）`), res.status)
+}
 
-  const content = (await res.json())?.choices?.[0]?.message?.content
-  if (typeof content !== 'string' || !content.trim())
-    throw appError('BAD_OUTPUT', '模型返回了空内容')
-  return content
+/** 从错误响应里取服务器的说明文字（OpenAI 兼容格式 `{error:{message}}`，兜底 `{message}`），去掉 request_id，最多 120 字 */
+async function serverDetail(res: Response): Promise<string> {
+  try {
+    const j = (await res.json()) as { error?: { message?: unknown }; message?: unknown }
+    const m = j?.error?.message ?? j?.message
+    if (typeof m !== 'string') return ''
+    return m
+      .replace(/\s*\(request_id:[^)]*\)?/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 120)
+  } catch {
+    return ''
+  }
 }
 
 /** chatContent + 严格 JSON 解析（给需要结构化输出又不走翻译提示词的调用方用） */

@@ -241,7 +241,8 @@ export interface LlmDeps { fetch?: typeof fetch; sleep?: (ms: number) => Promise
 export async function translateParagraph(req: TranslateRequest, settings: LlmSettings, deps: LlmDeps = {}): Promise<Translation>
 ```
 - POST `{baseUrl}/chat/completions`，Authorization Bearer。
-- 状态码分类：401/403/404 → `CONFIG`（不可重试）；429 → `RATE_LIMIT`；5xx → `SERVER`；网络异常/超时（AbortController）→ `NETWORK`。
+- 状态码分类：401/403/404/402/400 → `CONFIG`（不可重试）；429 → `RATE_LIMIT`；5xx → `SERVER`；网络异常/超时（AbortController）→ `NETWORK`。错误信息尽量附带服务器返回的 `error.message`（去掉 request_id，≤120 字），用户才看得出是 key、模型名还是请求参数的问题。
+- `response_format: json_object` 默认发送（`jsonMode !== false`）；提示词不含 "json" 的调用（如测试连接）必须 `jsonMode: false`，否则 DeepSeek 直接 400。
 - `RATE_LIMIT / SERVER / NETWORK` 自动重试 2 次，间隔 1s、3s；`CONFIG` 立即抛出。
 - 成功后 `parseTranslation`，返回带 `model`、`promptVersion`。
 

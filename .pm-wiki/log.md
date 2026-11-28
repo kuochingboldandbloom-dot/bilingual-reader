@@ -74,3 +74,4 @@
 - 执行中的坑（已修）：Edit 两次误删 import 行；git CRLF 规范化后 Write 报"modified since read"需重读。
 - `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (46 files)` + 136 个测试全绿。
 - 下一步：用户手工验收（主进程改动需重开程序）→ pm-branch-management 收尾 → 推送。
+- 用户验收第 4 条发现 bug：「测试连接」用正确 key 也报 HTTP 400。复现（临时探针 + 真实 key）后确认原因是 `chatContent` 固定发送 `response_format: json_object`，而测试提示词 "Reply with exactly: ok" 不含 "json"，DeepSeek 拒绝。修复：`LlmCallOptions.jsonMode`（默认 true），`testConnection` 关掉；顺带把 400 归为 `CONFIG`（不可重试），所有失败状态把服务器 `error.message` 带进提示（去 request_id，≤120 字）。真实链路复验：正确 key 510 ms 通过；错 key → 401 CONFIG；错模型名 → 400 CONFIG 并提示 "The supported API model names are deepseek-flash, deepseek-v4-pro…"；错路径 → 404 CONFIG。140 测试全绿。

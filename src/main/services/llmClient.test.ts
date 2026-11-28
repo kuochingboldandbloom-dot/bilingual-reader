@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { chatJson, translateParagraph, type FetchLike } from './llmClient'
+import { chatContent, chatJson, translateParagraph, type FetchLike } from './llmClient'
 import { DEFAULT_SETTINGS } from '@shared/types'
 import type { TranslateRequest } from '@shared/ipc-contract'
 import { buildMessages } from '@shared/prompts'
@@ -66,6 +66,46 @@ describe('chatJson', () => {
     await expect(chatJson(settings, messages, statusFetch(status))).rejects.toMatchObject({
       code,
       retryable
+    })
+  })
+
+  it('jsonMode=false 不发 response_format（测试连接的提示词不含 json，DeepSeek 会 400）', async () => {
+    const fetchMock = vi.fn<FetchLike>(async () => envelope('ok'))
+    await chatContent({ ...settings, maxTokens: 8, jsonMode: false }, messages, fetchMock)
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string)
+    expect(body.response_format).toBeUndefined()
+    expect(body.max_tokens).toBe(8)
+  })
+
+  it('HTTP 400 → CONFIG 不可重试，并带上服务器返回的原因', async () => {
+    const f: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "Prompt must contain the word 'json' in some form to use 'response_format'."
+          }
+        }),
+        { status: 400 }
+      )
+    await expect(chatJson(settings, messages, f)).rejects.toMatchObject({
+      code: 'CONFIG',
+      retryable: false,
+      message: expect.stringContaining("Prompt must contain the word 'json'")
+    })
+  })
+
+  it('其他失败状态也尽量带上服务器原因', async () => {
+    const f: FetchLike = async () =>
+      new Response(
+        JSON.stringify({ error: { message: 'Model Not Exist (request_id: abc-123)' } }),
+        { status: 500 }
+      )
+    await expect(chatJson(settings, messages, f)).rejects.toMatchObject({
+      code: 'SERVER',
+      message: expect.stringContaining('Model Not Exist')
+    })
+    await expect(chatJson(settings, messages, f)).rejects.toMatchObject({
+      message: expect.not.stringContaining('request_id')
     })
   })
 
@@ -169,7 +209,11 @@ describe('thinking 字段的作用范围', () => {
       return envelope('{"ok":1}')
     }
     await chatJson(settings, messages, f)
-    await chatJson({ ...settings, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' }, messages, f)
+    await chatJson(
+      { ...settings, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
+      messages,
+      f
+    )
     await chatJson({ ...settings, baseUrl: 'http://localhost:11434/v1' }, messages, f)
     expect(JSON.parse(bodies[0]).thinking).toEqual({ type: 'disabled' })
     expect(JSON.parse(bodies[1]).thinking).toBeUndefined()
