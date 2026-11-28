@@ -3,6 +3,8 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { createBookService } from './services/bookService'
+import { createLibrary } from './services/library'
+import { createShelfService } from './services/shelfService'
 import {
   ensureSettingsFile,
   lastDirOf,
@@ -13,6 +15,7 @@ import {
 import { createSecretStore } from './services/secretStore'
 import { createTranslationCache } from './services/translationCache'
 import { registerBookHandlers } from './ipc/book'
+import { registerShelfHandlers } from './ipc/shelf'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerTranslateHandlers } from './ipc/translate'
 
@@ -70,22 +73,24 @@ app.whenReady().then(() => {
     }
   })
 
-  const books = createBookService({
-    pickFile: async () => {
-      const win = BrowserWindow.getAllWindows()[0]
-      if (!win) return undefined
-      const picked = await dialog.showOpenDialog(win, {
-        title: '打开书籍',
-        defaultPath: lastDirOf(loadSettings(userData, secrets)),
-        properties: ['openFile'],
-        filters: [{ name: '书籍', extensions: ['txt', 'md', 'epub'] }]
-      })
-      const file = picked.canceled ? undefined : picked.filePaths[0]
-      if (file) rememberLastDir(userData, file)
-      return file
-    }
-  })
+  const pickBookFile = async (): Promise<string | undefined> => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (!win) return undefined
+    const picked = await dialog.showOpenDialog(win, {
+      title: '导入书籍',
+      defaultPath: lastDirOf(loadSettings(userData, secrets)),
+      properties: ['openFile'],
+      filters: [{ name: '书籍', extensions: ['txt', 'md', 'epub'] }]
+    })
+    const file = picked.canceled ? undefined : picked.filePaths[0]
+    if (file) rememberLastDir(userData, file)
+    return file
+  }
+  const books = createBookService({})
+  const library = createLibrary({ documentsDir: app.getPath('documents') })
+  const shelf = createShelfService({ shelfPath: join(userData, 'shelf.json') })
   registerBookHandlers(books)
+  registerShelfHandlers({ books, library, shelf, pickFile: pickBookFile })
   registerTranslateHandlers(() => loadSettings(userData, secrets).llm, cache)
   app.on('will-quit', () => cache.flush())
 

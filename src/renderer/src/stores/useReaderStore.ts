@@ -75,7 +75,9 @@ export const useReaderStore = defineStore('reader', () => {
   async function openBook(): Promise<void> {
     notice.value = null
     if (!settings.value) await loadSettings()
-    const meta = await bookApi.open()
+    const result = await bookApi.importBook()
+    if (!result) return
+    const meta = result.meta
     if (!meta) return
     if (meta.id !== book.value?.id) allTranslations.value = {}
     book.value = meta

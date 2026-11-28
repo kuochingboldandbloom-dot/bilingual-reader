@@ -5,7 +5,7 @@ import { IPC, type AppApi } from '../shared/ipc-contract'
 /** 渲染进程唯一入口：只转发约定好的通道，apiKey 永不经过这里 */
 const api: AppApi = {
   book: {
-    open: () => ipcRenderer.invoke(IPC.DIALOG_OPEN_BOOK),
+    import: () => ipcRenderer.invoke(IPC.DIALOG_IMPORT_BOOK),
     getChapter: (req) => ipcRenderer.invoke(IPC.BOOK_GET_CHAPTER, req)
   },
   translate: {

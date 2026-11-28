@@ -1,5 +1,6 @@
 import type {
   BookMeta,
+  BookOpenResult,
   CacheStats,
   Chapter,
   ConnectionTestForm,
@@ -16,7 +17,7 @@ import type {
 } from './types'
 
 export const IPC = {
-  DIALOG_OPEN_BOOK: 'dialog:openBook',
+  DIALOG_IMPORT_BOOK: 'dialog:importBook',
   BOOK_GET_CHAPTER: 'book:getChapter',
   TRANSLATE_PARAGRAPH: 'translate:paragraph',
   SETTINGS_STATUS: 'settings:status',
@@ -64,7 +65,8 @@ export type TranslateResult = Translation & { cached: boolean }
 /** 渲染进程可用的全部能力。apiKey 永远不在这里出现（设置页只拿掩码）。 */
 export interface AppApi {
   book: {
-    open: () => Promise<Result<BookMeta | null>>
+    /** 导入：复制进书库并登记到书架；取消返回 null */
+    import: () => Promise<Result<BookOpenResult | null>>
     getChapter: (req: ChapterRequest) => Promise<Result<Chapter>>
   }
   translate: {

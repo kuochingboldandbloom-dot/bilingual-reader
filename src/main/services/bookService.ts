@@ -8,8 +8,6 @@ import { parseEpub } from '@shared/core/epub/parseEpub'
 import { bookIdOf } from './bookId'
 
 export interface BookServiceDeps {
-  /** 返回用户选中的文件路径；取消返回 undefined。由 ipc 层注入系统对话框 */
-  pickFile: () => Promise<string | undefined>
   readBytes?: (path: string) => Promise<Uint8Array>
 }
 
@@ -24,12 +22,11 @@ const metaOf = (book: Book): BookMeta => ({
 })
 
 export interface BookService {
-  openByDialog: () => Promise<BookMeta | null>
   openFile: (filePath: string) => Promise<BookMeta>
   getChapter: (bookId: string, chapterIndex: number) => Chapter
 }
 
-/** 书只放在主进程内存；渲染进程通过 IPC 按章取正文，永远拿不到完整文本 */
+/** 书只放在主进程内存；渲染进程通过 IPC 按章取正文，永远拿不到完整文本。打开书的入口（对话框）在 ipc/shelf.ts */
 export function createBookService(deps: BookServiceDeps): BookService {
   const books = new Map<string, Book>()
   const readBytes = deps.readBytes ?? ((p: string) => readFile(p))
@@ -77,11 +74,6 @@ export function createBookService(deps: BookServiceDeps): BookService {
     return metaOf(book)
   }
 
-  async function openByDialog(): Promise<BookMeta | null> {
-    const picked = await deps.pickFile()
-    return picked ? openFile(picked) : null
-  }
-
   function getChapter(bookId: string, chapterIndex: number): Chapter {
     const book = books.get(bookId)
     const paragraphs = book?.chapterBodies[chapterIndex]
@@ -90,5 +82,5 @@ export function createBookService(deps: BookServiceDeps): BookService {
     return { index: chapterIndex, title: meta.title, paragraphs, ...(meta.kind ? { kind: meta.kind } : {}) }
   }
 
-  return { openByDialog, openFile, getChapter }
+  return { openFile, getChapter }
 }

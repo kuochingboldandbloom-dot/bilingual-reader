@@ -7,7 +7,6 @@ const BOOK = 'Chapter 1\n\nAlpha one.\n\nAlpha two.\n\nChapter 2\n\nBeta.'
 
 function makeService(files: Record<string, Uint8Array>): ReturnType<typeof createBookService> {
   return createBookService({
-    pickFile: async () => undefined,
     readBytes: async (p) => {
       if (!(p in files)) throw new Error('ENOENT')
       return files[p]
@@ -60,15 +59,6 @@ describe('bookService', () => {
     expect(() => makeService({}).getChapter('nope', 0)).toThrow(
       expect.objectContaining({ code: 'FILE_UNREADABLE' })
     )
-  })
-
-  it('openByDialog：取消返回 null，选中则打开', async () => {
-    expect(await makeService({}).openByDialog()).toBeNull()
-    const svc = createBookService({
-      pickFile: async () => 'C:/books/a.txt',
-      readBytes: async () => enc(BOOK)
-    })
-    expect((await svc.openByDialog())?.title).toBe('a')
   })
 
   it('GB18030 编码的中文 TXT 也能解码', async () => {

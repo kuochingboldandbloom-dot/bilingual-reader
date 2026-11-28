@@ -5,7 +5,7 @@ import { bookApi, translateApi, settingsApi } from '@renderer/api'
 import type { AppError, Translation } from '@shared/types'
 
 vi.mock('@renderer/api', () => ({
-  bookApi: { open: vi.fn(), getChapter: vi.fn() },
+  bookApi: { importBook: vi.fn(), getChapter: vi.fn() },
   translateApi: { paragraph: vi.fn() },
   settingsApi: { status: vi.fn() }
 }))
@@ -49,7 +49,7 @@ describe('useReaderStore', () => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
     vi.mocked(settingsApi.status).mockResolvedValue(configured)
-    vi.mocked(bookApi.open).mockResolvedValue(meta)
+    vi.mocked(bookApi.importBook).mockResolvedValue({ meta, added: true, progress: null })
     vi.mocked(bookApi.getChapter).mockImplementation(async (req) =>
       req.chapterIndex === 0 ? ch1 : ch2
     )
@@ -57,15 +57,19 @@ describe('useReaderStore', () => {
   })
 
   it('打开带前言的 EPUB：初始章是第一个正文章，不进前言', async () => {
-    vi.mocked(bookApi.open).mockResolvedValue({
-      ...meta,
-      format: 'epub',
-      chapterCount: 3,
-      chapters: [
-        { index: 0, title: '前言', paragraphCount: 2, kind: 'front' },
-        { index: 1, title: 'Ch1', paragraphCount: 3 },
-        { index: 2, title: 'Ch2', paragraphCount: 1 }
-      ]
+    vi.mocked(bookApi.importBook).mockResolvedValue({
+      added: true,
+      progress: null,
+      meta: {
+        ...meta,
+        format: 'epub',
+        chapterCount: 3,
+        chapters: [
+          { index: 0, title: '前言', paragraphCount: 2, kind: 'front' },
+          { index: 1, title: 'Ch1', paragraphCount: 3 },
+          { index: 2, title: 'Ch2', paragraphCount: 1 }
+        ]
+      }
     })
     vi.mocked(bookApi.getChapter).mockImplementation(async (req) =>
       req.chapterIndex === 1 ? ch1 : { ...ch2, index: req.chapterIndex, title: '前言' }
@@ -114,7 +118,7 @@ describe('useReaderStore', () => {
   })
 
   it('取消打开书时不改变状态', async () => {
-    vi.mocked(bookApi.open).mockResolvedValue(null)
+    vi.mocked(bookApi.importBook).mockResolvedValue(null)
     const s = useReaderStore()
     await s.openBook()
     expect(s.book).toBeNull()
@@ -248,7 +252,11 @@ describe('useReaderStore', () => {
     await s.openBook()
     await vi.waitFor(() => expect(s.done).toBe(3))
     expect(s.allTranslations[0]?.[0]?.translation).toBe('译 p0')
-    vi.mocked(bookApi.open).mockResolvedValue({ ...meta, id: 'b2' })
+    vi.mocked(bookApi.importBook).mockResolvedValue({
+      meta: { ...meta, id: 'b2' },
+      added: true,
+      progress: null
+    })
     vi.mocked(translateApi.paragraph).mockImplementation(async (req) => ({
       translation: `新书 ${req.text}`,
       notes: [],
