@@ -175,3 +175,12 @@
 - **B 的处理（用户选"句子完整优先"）**：解原文发现剩下 4 处根本不是 `<blockquote>`，是对话 / 诗行做成的普通 `<p>`，甚至跨文件（`he cried out aloud,` 是一个文件的末段，引文在下一个文件开头）。于是不再认标签，改用更可靠的信号：**正规排版里段落一定以句末标点收尾，没收尾就是被截断的句子**。规则：前一段没收尾 → 并，一直并到句末标点；前一段收了尾但本段以小写单词开头（`…Carmichael?` / `she asked.`）→ 也并。四个防误伤：① "像标题的短行"（≤ 5 词、无标点）不算截断句——第一版只看"≤ 60 字无分句标点"，把 `He began to sing some song about` 当成标题了；② 小写开头限定为普通单词——`www.RosettaBooks.com/ToTheLighthouse` 以 `w` 开头被并进上一段，把上一轮验收钉的"网址出现两次"并成了 1 次，真书测试当场抓住；③ 引用块 / 被当加粗用的标题行自己不开头（章首题词、`<h4>` 加粗行不吞后文）；④ 前言与分部标题页检测整体不并。另外 `<br>` 拆开的块原先一律记成 `p`，引用块里的诗行认不出来，改为保留父标签。真书探针 52 → 13 处可疑，剩下的全是分号切口（合理）和书末版权页（按设计不并）。
 - 测试数据两次写错（破折号那段 `.repeat(5)` 复出了五个破折号；filler 用小写 `y` 正好撞上新规则），都改测试数据，不动实现。
 - `npm run qa`：284 测试全绿（+10），lint 0 error，`lint:arch ok (60 files)`，警告 2404。
+
+### 2026-11-28 bet④b 验收通过 → 验证门控
+
+- 用户手工验收回复「验收通过」（三条反馈修复均已复验）。
+- 当轮新跑的 `npm run qa`（分支 `feat/bet4b-shelf`，HEAD `c53acf7`）：**退出码 0**；typecheck 通过；lint 0 error / 2385 警告；`lint:arch ok (60 files)`；**43 个测试文件 292 个测试全过**（较 master 202 个 +90，含 5 个真书 EPUB 集成测试，本机样本在、未跳过）。
+- 工作区：`git status --short` 0 条；`git worktree list` 只有主工作区（普通仓库，非 worktree）。
+- 基线对比：`git fetch origin` 后 master = origin/master = `5cabdc3`（远端自 bet④a 合并后未动）；`git rev-list --left-right --count master...HEAD` = `0 19`（可快进，无分叉）。
+- 推送前核对：`git ls-files tests/fixtures` 为空、无 `.epub` 入库。
+- 结论：「分支可合并」成立。随后发现 README「常用命令」行测试数仍写 274，改为 292（纯文档，不改代码；合并后在 master 复跑 qa 兜底）。下一步：pm-branch-management 四选项。
