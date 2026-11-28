@@ -28,7 +28,8 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#f6f1e7',
-    ...(process.platform === 'linux' ? { icon } : {}),
+    // 安装版的窗口图标取自 exe；这一行管的是开发模式下窗口左上角与任务栏（macOS 会忽略）
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
