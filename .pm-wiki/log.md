@@ -139,3 +139,10 @@
 - 顺带修上一轮带进的小回归：前言改成按文件拼后，每个文件的第一个标题被当章标记丢了（书名页的 `TO THE LIGHTHOUSE`）；前言里没有章名，标题一律保留。
 - 结果：Huck Finn 46 / Lighthouse 46（43 + 3 部名页）/ Old Man 1。断连一次（环境离线约一小时），恢复后先核对工作区再续做，未重放任何写入。
 - 已知误判面：紧挨第一章的献词页、书末单独成页的 `THE END` 会被当成短章，可接受。
+
+### 2026-11-28 bet④a 收尾
+
+- 用户手工验收通过（网址回来、部名页独立成章、前言首尾正确）。
+- pm-verification：分支上 `npm run qa` 退出码 0 —— lint 0 error、`lint:arch ok (53 files)`、202 测试全绿；工作区干净；普通仓库（非 worktree）；基线 master `7773316` = origin/master，分支领先 17、落后 0。
+- pm-branch-management 四选项，用户选 1。先 `git fetch origin` 确认远端未动，再 `git fetch . feat/bet4a-epub:master` 快进（`7773316..1595aa0`，17 个提交）后 checkout master——开着的开发模式程序没有触发重编译。合并后 master 上再跑 qa：202 全绿。分支已删。
+- 经验沉淀 `synthesis/bet4a-epub.md`。下一步：推送 master；bet④b（书架 + 进度记忆）待设计。
