@@ -38,7 +38,8 @@ function book(opts: {
     }
   }
   files.push({ path: 'OEBPS/content.opf', text: opf({ title: opts.title, docs: opfDocs }) })
-  for (const [n, body] of Object.entries(opts.docs)) files.push({ path: `OEBPS/${n}`, text: xhtml(body) })
+  for (const [n, body] of Object.entries(opts.docs))
+    files.push({ path: `OEBPS/${n}`, text: xhtml(body) })
   return buildEpub([...files, ...(opts.extra ?? [])])
 }
 
@@ -64,7 +65,9 @@ describe('parseEpub', () => {
     )
     expect(r.title).toBe('Huck')
     expect(r.mode).toBe('toc')
-    expect(r.chapters.map((c) => [c.index, c.title, c.kind, c.paragraphs.map((p) => p.text)])).toEqual([
+    expect(
+      r.chapters.map((c) => [c.index, c.title, c.kind, c.paragraphs.map((p) => p.text)])
+    ).toEqual([
       [0, '前言', 'front', ['Copyright 1884.', 'For J. W.']],
       [1, 'Chapter 1', undefined, ['A one.', 'A two.']],
       [2, 'Chapter 2', undefined, ['B one.', 'B two.']]
@@ -138,17 +141,24 @@ describe('parseEpub', () => {
       book({
         title: 'T',
         noToc: true,
-        docs: { 'a.xhtml': '<p>intro</p><h1>Alpha</h1><p>a</p><h2>Beta</h2><p>b</p><h4>Deep heading</h4><p>c</p>' }
+        docs: {
+          'a.xhtml':
+            '<p>intro</p><h1>Alpha</h1><p>a</p><h2>Beta</h2><p>b</p><h4>Deep heading</h4><p>c</p>'
+        }
       })
     )
     expect(byHeadings.mode).toBe('headings')
     // h4 不是切章依据；它不是章名，所以是内容，进正文（bet④a 验收修正：原先整块丢弃，丢了出版社拿 h4 排的广告语）
-    expect(byHeadings.chapters.map((c) => [c.index, c.title, c.paragraphs.map((p) => p.text)])).toEqual([
+    expect(
+      byHeadings.chapters.map((c) => [c.index, c.title, c.paragraphs.map((p) => p.text)])
+    ).toEqual([
       [0, '前言', ['intro']],
       [1, 'Alpha', ['a']],
       [2, 'Beta', ['b', 'Deep heading', 'c']]
     ])
-    const single = parseEpub(book({ title: 'T', noToc: true, docs: { 'a.xhtml': '<p>Only text.</p>' } }))
+    const single = parseEpub(
+      book({ title: 'T', noToc: true, docs: { 'a.xhtml': '<p>Only text.</p>' } })
+    )
     expect(single.mode).toBe('single')
     expect(single.chapters.map((c) => [c.index, c.title])).toEqual([[0, 'T']])
   })
@@ -163,8 +173,112 @@ describe('parseEpub', () => {
     expect(paras.map((p) => p.index)).toEqual(paras.map((_, i) => i))
   })
 
+  describe('被出版社拆散的一句话并回去（诗句 / 对话单独成块，前后正文各是一个 <p>）', () => {
+    const parasOf = (html: string): string[] =>
+      parseEpub(book({ noToc: true, docs: { 'a.xhtml': html } })).chapters[0]?.paragraphs.map(
+        (p) => p.text
+      ) ?? []
+
+    it('前一段没写完 + 引用块 + 后一段小写接着写 → 一段', () => {
+      expect(
+        parasOf(
+          '<p>Suddenly a loud cry, as of a sleep-walker, half roused, something about</p>' +
+            '<blockquote><em>Stormed at with shot and shell</em></blockquote>' +
+            '<p>sung out with the utmost intensity in her ear, made her turn.</p>'
+        )
+      ).toEqual([
+        'Suddenly a loud cry, as of a sleep-walker, half roused, something about ' +
+          'Stormed at with shot and shell sung out with the utmost intensity in her ear, made her turn.'
+      ])
+    })
+
+    it('引用块后面的正文另起一句（大写开头）→ 只并前一段', () => {
+      expect(
+        parasOf(
+          '<p>he cried out aloud,</p>' +
+            '<blockquote>“We perished,” and then again, “each alone.”</blockquote>' +
+            '<p>And then with his head sunk back.</p>'
+        )
+      ).toEqual([
+        'he cried out aloud, “We perished,” and then again, “each alone.”',
+        'And then with his head sunk back.'
+      ])
+    })
+
+    it('前一段已经句号收尾（题词 / 独立引文）→ 引用块保持独立', () => {
+      expect(
+        parasOf(
+          '<p>It was done.</p><blockquote>Stormed at with shot and shell</blockquote><p>She left.</p>'
+        )
+      ).toEqual(['It was done.', 'Stormed at with shot and shell', 'She left.'])
+    })
+
+    it('带 <br> 的诗行引用块同样认得出来，并回时按空格接', () => {
+      expect(
+        parasOf(
+          '<p>he said,</p>' +
+            '<blockquote><em>I wonder if it seems to you,<br/>Luriana, Lurilee</em></blockquote>' +
+            '<p>with the same sort of relief and pleasure.</p>'
+        )
+      ).toEqual([
+        'he said, I wonder if it seems to you, Luriana, Lurilee with the same sort of relief and pleasure.'
+      ])
+    })
+
+    it('对话 / 诗行做成普通 <p>（不是 blockquote）：前一段没收尾就并，一直并到句末标点', () => {
+      expect(
+        parasOf(
+          '<p>It made it necessary for her to call out, as he passed,</p>' +
+            '<p>“Going indoors, Mr. Carmichael?”</p>' +
+            '<p>she asked.</p>' +
+            '<p>He did not answer.</p>'
+        )
+      ).toEqual([
+        'It made it necessary for her to call out, as he passed, “Going indoors, Mr. Carmichael?” she asked.',
+        'He did not answer.'
+      ])
+      expect(
+        parasOf(
+          '<p>He began to sing some song about</p>' +
+            '<p>Damn your eyes, damn your eyes,</p>' +
+            '<p>but it would be fatal to let the tide come in.</p>'
+        )
+      ).toEqual([
+        'He began to sing some song about Damn your eyes, damn your eyes, but it would be fatal to let the tide come in.'
+      ])
+    })
+
+    it('像标题的短行（THE END、About the Author）没有标点也不算截断句', () => {
+      expect(
+        parasOf('<p>THE END</p><p>About the Author</p><p>One of the most talented novelists.</p>')
+      ).toEqual(['THE END', 'About the Author', 'One of the most talented novelists.'])
+    })
+
+    it('小写开头但不是普通单词（网址 www.x.com）不算残句', () => {
+      expect(
+        parasOf(
+          '<p>We suggest you visit the RosettaBooks Connection at:</p>' +
+            '<p>www.RosettaBooks.com/ToTheLighthouse</p>'
+        )
+      ).toEqual([
+        'We suggest you visit the RosettaBooks Connection at:',
+        'www.RosettaBooks.com/ToTheLighthouse'
+      ])
+    })
+
+    it('章首的题词不被并，也不吞掉第一段正文', () => {
+      expect(
+        parasOf(
+          '<h1>Chapter 1</h1><blockquote>Stormed at with shot and shell</blockquote><p>It was a fine day.</p>'
+        )
+      ).toEqual(['Stormed at with shot and shell', 'It was a fine day.'])
+    })
+  })
+
   it('前言后面没有正文 → 前言也丢弃，返回空章列表', () => {
-    const r = parseEpub(book({ docs: { 'c1.xhtml': '<p>x</p>' }, points: [{ label: 'Contents', src: 'c1.xhtml' }] }))
+    const r = parseEpub(
+      book({ docs: { 'c1.xhtml': '<p>x</p>' }, points: [{ label: 'Contents', src: 'c1.xhtml' }] })
+    )
     expect(r.chapters).toEqual([])
   })
 
@@ -174,9 +288,14 @@ describe('parseEpub', () => {
       extra: [{ path: 'META-INF/encryption.xml', text: encryption(['OEBPS/c1.xhtml']) }]
     })
     expect(() => parseEpub(drm)).toThrow(
-      expect.objectContaining({ code: 'FILE_UNREADABLE', message: '这本 EPUB 带 DRM 加密，无法读取' })
+      expect.objectContaining({
+        code: 'FILE_UNREADABLE',
+        message: '这本 EPUB 带 DRM 加密，无法读取'
+      })
     )
-    expect(() => parseEpub(new Uint8Array([1, 2, 3]))).toThrow(expect.objectContaining({ code: 'FILE_UNREADABLE' }))
+    expect(() => parseEpub(new Uint8Array([1, 2, 3]))).toThrow(
+      expect.objectContaining({ code: 'FILE_UNREADABLE' })
+    )
     const noOpf = buildEpub([{ path: 'META-INF/container.xml', text: containerXml() }])
     expect(() => parseEpub(noOpf)).toThrow(
       expect.objectContaining({ code: 'FILE_UNREADABLE', message: '不是有效的 EPUB 文件' })
@@ -213,18 +332,31 @@ describe('parseEpub', () => {
       book({
         docs: {
           'title.xhtml': '<p>Copyright.</p>',
-          'toc.xhtml': '<p>eForeword</p><p>Chapter 1</p><p>Chapter 2</p><p>Chapter 3</p><p>Chapter 4</p><p>Chapter 5</p>',
+          'toc.xhtml':
+            '<p>eForeword</p><p>Chapter 1</p><p>Chapter 2</p><p>Chapter 3</p><p>Chapter 4</p><p>Chapter 5</p>',
           'c1.xhtml': '<p>Body.</p>'
         },
-        points: [{ label: 'Chapter 1', src: 'c1.xhtml' }, { label: 'Chapter 2', src: 'c1.xhtml' }]
+        points: [
+          { label: 'Chapter 1', src: 'c1.xhtml' },
+          { label: 'Chapter 2', src: 'c1.xhtml' }
+        ]
       })
     )
-    expect(r.chapters[0]).toMatchObject({ kind: 'front', paragraphs: [{ index: 0, text: 'Copyright.' }] })
+    expect(r.chapters[0]).toMatchObject({
+      kind: 'front',
+      paragraphs: [{ index: 0, text: 'Copyright.' }]
+    })
     expect(r.chapters[0]?.paragraphs.length).toBe(1)
 
     // 标题退路模式：h1–h3 本身是切章依据，所以节内小标题用 h4 验证"只丢章名"
     const byHeadings = parseEpub(
-      book({ noToc: true, docs: { 'a.xhtml': '<p>Intro.</p><h1>Part I</h1><p>Text.</p><h4>A section</h4><p>More.</p><h1>Part II</h1><p>Two.</p><h2>Part I</h2>' } })
+      book({
+        noToc: true,
+        docs: {
+          'a.xhtml':
+            '<p>Intro.</p><h1>Part I</h1><p>Text.</p><h4>A section</h4><p>More.</p><h1>Part II</h1><p>Two.</p><h2>Part I</h2>'
+        }
+      })
     )
     expect(byHeadings.mode).toBe('headings')
     expect(byHeadings.chapters.map((c) => [c.title, c.paragraphs.map((p) => p.text)])).toEqual([

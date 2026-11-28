@@ -62,9 +62,8 @@ export function docToBlocks(html: string): Block[] {
           continue
         }
         if (el.querySelectorAll('br').length) {
-          el.innerHTML
-            .split(/<br\s*\/?>/i)
-            .forEach((part) => push('p', parse(part).text, []))
+          // 按行拆开，标签保留（引用块里的诗行拆开后还得认得出是引用块）
+          el.innerHTML.split(/<br\s*\/?>/i).forEach((part) => push(tag, parse(part).text, []))
         } else push(tag, el.text, idsOf(el))
         continue
       }
@@ -75,7 +74,14 @@ export function docToBlocks(html: string): Block[] {
           continue
         }
         if (tag !== 'body')
-          push('div', el.childNodes.filter((c) => !isEl(c)).map((c) => c.text).join(' '), idsOf(el))
+          push(
+            'div',
+            el.childNodes
+              .filter((c) => !isEl(c))
+              .map((c) => c.text)
+              .join(' '),
+            idsOf(el)
+          )
         walk(el)
         continue
       }
