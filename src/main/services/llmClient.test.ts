@@ -160,3 +160,19 @@ describe('translateParagraph', () => {
     ).rejects.toMatchObject({ code: 'NETWORK' })
   })
 })
+
+describe('thinking 字段的作用范围', () => {
+  it('只发给 deepseek.com，其他 OpenAI 兼容服务不带', async () => {
+    const bodies: string[] = []
+    const f: FetchLike = async (_u, init) => {
+      bodies.push(String(init.body))
+      return envelope('{"ok":1}')
+    }
+    await chatJson(settings, messages, f)
+    await chatJson({ ...settings, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' }, messages, f)
+    await chatJson({ ...settings, baseUrl: 'http://localhost:11434/v1' }, messages, f)
+    expect(JSON.parse(bodies[0]).thinking).toEqual({ type: 'disabled' })
+    expect(JSON.parse(bodies[1]).thinking).toBeUndefined()
+    expect(JSON.parse(bodies[2]).thinking).toBeUndefined()
+  })
+})

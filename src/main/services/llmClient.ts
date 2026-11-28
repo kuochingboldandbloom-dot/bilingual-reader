@@ -12,6 +12,8 @@ export interface LlmCallOptions {
   model: string
   temperature: number
   timeoutMs: number
+  /** 默认 2000；测试连接等场景用小值省钱 */
+  maxTokens?: number
 }
 
 export interface LlmDeps {
@@ -22,6 +24,15 @@ export interface LlmDeps {
 export type ChatMessage = { role: 'system' | 'user'; content: string }
 
 const RETRY_DELAYS_MS = [0, 1000, 3000]
+
+/** `thinking` 字段只有 DeepSeek 认识；其他 OpenAI 兼容服务可能拒绝未知字段，所以只对它发 */
+export function isDeepSeekHost(baseUrl: string): boolean {
+  try {
+    return /(^|\.)deepseek\.com$/i.test(new URL(baseUrl).hostname)
+  } catch {
+    return false
+  }
+}
 
 /**
  * 一次 OpenAI 兼容 chat/completions 调用，返回 message.content。
@@ -50,8 +61,8 @@ export async function chatContent(
         model: opts.model,
         messages,
         temperature: opts.temperature,
-        max_tokens: 2000,
-        thinking: { type: 'disabled' },
+        max_tokens: opts.maxTokens ?? 2000,
+        ...(isDeepSeekHost(opts.baseUrl) ? { thinking: { type: 'disabled' } } : {}),
         response_format: { type: 'json_object' }
       }),
       signal: ctrl.signal
