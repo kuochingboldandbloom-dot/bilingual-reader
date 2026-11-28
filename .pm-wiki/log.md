@@ -184,3 +184,12 @@
 - 基线对比：`git fetch origin` 后 master = origin/master = `5cabdc3`（远端自 bet④a 合并后未动）；`git rev-list --left-right --count master...HEAD` = `0 19`（可快进，无分叉）。
 - 推送前核对：`git ls-files tests/fixtures` 为空、无 `.epub` 入库。
 - 结论：「分支可合并」成立。随后发现 README「常用命令」行测试数仍写 274，改为 292（纯文档，不改代码；合并后在 master 复跑 qa 兜底）。下一步：pm-branch-management 四选项。
+
+### 2026-11-28 bet④b 分支收尾（pm-branch-management，选项 1 合并）
+
+- 用户四选项选 **1 合并到 master**。
+- 合并前 `git fetch origin`：origin/master 仍为 `5cabdc3`。`git fetch . feat/bet4b-shelf:master` 快进 `5cabdc3..611139f`（退出码 0），再 `checkout master`（开着的开发模式程序不触发重编译）。`master...feat/bet4b-shelf` = `0 0`。
+- master 上复跑 `npm run qa`：退出码 0，292 测试全过，lint 0 error / 2385 警告，`lint:arch ok (60 files)`。
+- `git branch -d feat/bet4b-shelf`（已合并，安全删除）。`git push origin master`：`5cabdc3..611139f`，推送后 master = origin/master = `611139f`。
+- 结果：feat/bet4b-shelf 共 20 个提交并入 master，无冲突（远端未动、纯快进）。本地仅剩 master。
+- 经验沉淀：`.pm-wiki/synthesis/bet4b-shelf.md`。
