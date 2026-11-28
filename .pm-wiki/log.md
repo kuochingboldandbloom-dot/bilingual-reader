@@ -60,3 +60,4 @@
 - 分支收尾（pm-branch-management）：`npm test` 99/99；普通仓库；用户选 1（本地合并）→ `feat/bet2-pipeline` fast-forward 并入 `master`（ed2890e），合并后测试通过，功能分支已删除。经验沉淀见 `synthesis/bet2-pipeline.md`。
 - 待用户手工验收：重开程序（主进程改动需重启）→ 并发进度、切章回来命中缓存、同术语只注一次。
 - 下一步：bet③ 设置页（模型 / 并发 / 字号 / 行距 / 深色 / 色卡、safeStorage、缓存管理）。
+- 2026-11-28 用户手工验收 bet② 通过（重开程序后并发进度、切章缓存命中、同术语去重均正常）。
