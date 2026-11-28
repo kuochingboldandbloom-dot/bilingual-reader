@@ -222,3 +222,15 @@
 - **用户手工验收**：2026-11-29 用户回复「验收通过」（6 条：无管理员弹窗、三处新图标、数据与密钥都在、数据文件夹路径正确、单实例、卸载保留数据）。
 - **pm-verification**（当轮证据）：`npm run qa` 退出码 0（298 测试 / 44 文件、lint 0 error / 2371 警告、`lint:arch ok (60 files)`）；`git status` 干净；`feat/bet5-packaging` 领先 master 9 笔、落后 0；master = origin/master。`verify:package` 第一次退出码 1——`dist\win-unpacked` 在 Task 7 验完后已删，脚本按设计以 ENOENT 非零退出（不是包的问题）；重跑 `npm run build:unpack` 20 秒退出码 0 后再跑 `verify:package ok`。安装包仍是 1:14 那份 115.5 MB（之后只改了文档）；`%LOCALAPPDATA%\Programs\bilingual-reader\bilingual-reader.exe` 在。免安装目录再次清掉。
   - 记一条给 later 的提醒：`verify:package` 依赖 `build:win` / `build:unpack` 留下的 `dist\win-unpacked`，删了它就得先重新构建才能核对。
+- 文档提交 `83aa508`（Task 8）、`0a74832`（验收通过、验证证据）。
+
+### 2026-11-29 bet⑤ 分支收尾（pm-branch-management，选项 1 合并）
+
+- 用户四选项选 **1 合并到 master**。
+- `git checkout master` → `git merge --ff-only feat/bet5-packaging`：`c83fe87..0a74832` 纯快进，无冲突。
+- master 上复跑 `npm run qa`：退出码 0，298 测试全过，`lint:arch ok (60 files)`，lint 0 error——但警告数从分支上的 2371 变成 **2511**，同一份代码不该有这种变化，停下来查。
+- **根因：行尾**。本机 `core.autocrlf=true`，仓库没有 `.gitattributes`，git 在 checkout / merge 时把本分支动过的 `src/main/index.ts`（126 行）和 `vitest.config.ts`（14 行）重写成 CRLF，prettier 一行报一条，126 + 14 = 140，正好对上。再往下查：工作区 174 个文本文件里 85 个是 CRLF（11-27 脚手架落地时就如此），**2371 这个"基线"里 2345 条一直是行尾噪音**；Task 5 记的「prettier 规范了 vitest.config.ts 换行符」、bet④b 沉淀里"警告涨是因为新写的长行没折行"的归因，根子都是这个。
+- **修法**：加 `.gitattributes`（`* text=auto eol=lf`；`*.cmd text eol=crlf`；png / ico / icns / exe / epub 标 binary），把 84 个 CRLF 文本文件按字节转成 LF（`.cmd` 不动）。`git add --renormalize .` 暂存 0 个文件、`update-index --refresh` 后工作区干净——仓库内容一字未变，只是工作区和仓库终于一致。
+- 修完 qa：退出码 0，298 测试全过，**lint 26 警告**（14 个文件里真正的 prettier 格式问题，全是 bet③ / bet④ 时期的旧文件，本分支没碰，留作后续）。`.gitattributes` 单独一笔 `c75f212`。
+- `git branch -d feat/bet5-packaging`（已合并，安全删除）。`git push origin master`：`c83fe87..c75f212`，推送后 master = origin/master = `c75f212`。本地仅剩 master。
+- 结果：feat/bet5-packaging 共 10 个提交并入 master，无冲突。经验沉淀：`.pm-wiki/synthesis/bet5-packaging.md`。
