@@ -219,3 +219,6 @@
   - `dist\win-unpacked` 已删；安装包留在 `dist\` 供用户验收（`dist/` 在 `.gitignore` 里）。
 - **Task 8 文档同步**：README（命令表加 `verify:package`、测试数 298、目录树加脚本与打包文件并顺手删掉重复的一行 `core/`、新增「打包与安装」一节、路线图表、文档索引）；全局契约目录树加打包配置与脚本、`index.ts` 一行补单实例锁；设计文档 §18 勾掉「中文路径」并写实测结论。
 - **执行总结**：8 个 Task 里实际做了 7 个（Task 2 被探针否掉）。提交 7 笔，298 测试全绿，lint 0 error。下一步：用户手工验收 6 条（安装包在 `dist\双语对照阅读器-1.0.0-setup.exe`）→ pm-verification → pm-branch-management。
+- **用户手工验收**：2026-11-29 用户回复「验收通过」（6 条：无管理员弹窗、三处新图标、数据与密钥都在、数据文件夹路径正确、单实例、卸载保留数据）。
+- **pm-verification**（当轮证据）：`npm run qa` 退出码 0（298 测试 / 44 文件、lint 0 error / 2371 警告、`lint:arch ok (60 files)`）；`git status` 干净；`feat/bet5-packaging` 领先 master 9 笔、落后 0；master = origin/master。`verify:package` 第一次退出码 1——`dist\win-unpacked` 在 Task 7 验完后已删，脚本按设计以 ENOENT 非零退出（不是包的问题）；重跑 `npm run build:unpack` 20 秒退出码 0 后再跑 `verify:package ok`。安装包仍是 1:14 那份 115.5 MB（之后只改了文档）；`%LOCALAPPDATA%\Programs\bilingual-reader\bilingual-reader.exe` 在。免安装目录再次清掉。
+  - 记一条给 later 的提醒：`verify:package` 依赖 `build:win` / `build:unpack` 留下的 `dist\win-unpacked`，删了它就得先重新构建才能核对。
