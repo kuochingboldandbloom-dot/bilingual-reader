@@ -141,6 +141,39 @@ export interface CacheStats {
   bytes: number
 }
 
+export interface ReadingProgress {
+  chapterIndex: number
+  paragraphIndex: number
+  /** 存进度时的章名，给书架显示 */
+  chapterTitle: string
+}
+/** shelf.json 里落盘的一条记录 */
+export interface ShelfRecord {
+  id: string
+  filePath: string
+  title: string
+  format: BookFormat
+  chapterCount: number
+  addedAt: number
+  lastOpenedAt: number
+  progress: ReadingProgress | null
+}
+/** 给渲染层的书架条目：不含 filePath */
+export interface ShelfEntry extends Omit<ShelfRecord, 'filePath'> {
+  /** 主进程 list 时现算，不落盘 */
+  exists: boolean
+}
+/** dialog:importBook 的出参；added=false 表示这本书本来就在书架，progress 是它上次读到的位置 */
+export interface BookOpenResult {
+  meta: BookMeta
+  added: boolean
+  progress: ReadingProgress | null
+}
+/** shelf:info 的出参 */
+export interface ShelfInfo {
+  libraryDir: string
+}
+
 export type ErrorCode =
   | 'FILE_NOT_FOUND'
   | 'FILE_EMPTY'

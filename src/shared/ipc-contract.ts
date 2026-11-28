@@ -5,10 +5,13 @@ import type {
   ConnectionTestForm,
   ConnectionTestResult,
   ListModelsForm,
+  ReadingProgress,
   Result,
   SettingsPatch,
   SettingsStatus,
   SettingsView,
+  ShelfEntry,
+  ShelfInfo,
   Translation
 } from './types'
 
@@ -23,7 +26,14 @@ export const IPC = {
   SETTINGS_LIST_MODELS: 'settings:listModels',
   CACHE_STATS: 'cache:stats',
   CACHE_CLEAR: 'cache:clear',
-  SHELL_OPEN_USERDATA: 'shell:openUserData'
+  SHELL_OPEN_USERDATA: 'shell:openUserData',
+  SHELF_LIST: 'shelf:list',
+  SHELF_INFO: 'shelf:info',
+  SHELF_OPEN: 'shelf:open',
+  SHELF_RELOCATE: 'shelf:relocate',
+  SHELF_REMOVE: 'shelf:remove',
+  SHELF_SAVE_PROGRESS: 'shelf:saveProgress',
+  SHELL_OPEN_LIBRARY: 'shell:openLibrary'
 } as const
 
 export interface TranslateRequest {
@@ -40,6 +50,12 @@ export interface TranslateRequest {
 export interface ChapterRequest {
   bookId: string
   chapterIndex: number
+}
+export interface ShelfIdRequest {
+  bookId: string
+}
+export interface SaveProgressRequest extends ShelfIdRequest {
+  progress: ReadingProgress
 }
 
 /** translate:paragraph 的出参；cached=true 表示来自本地缓存、未调用模型 */
@@ -65,7 +81,16 @@ export interface AppApi {
     stats: () => Promise<Result<CacheStats>>
     clear: () => Promise<Result<void>>
   }
+  shelf: {
+    list: () => Promise<Result<ShelfEntry[]>>
+    info: () => Promise<Result<ShelfInfo>>
+    open: (req: ShelfIdRequest) => Promise<Result<BookMeta>>
+    relocate: (req: ShelfIdRequest) => Promise<Result<ShelfEntry | null>>
+    remove: (req: ShelfIdRequest) => Promise<Result<ShelfEntry[]>>
+    saveProgress: (req: SaveProgressRequest) => Promise<Result<void>>
+  }
   shell: {
     openUserData: () => Promise<Result<void>>
+    openLibrary: () => Promise<Result<void>>
   }
 }

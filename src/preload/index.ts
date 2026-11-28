@@ -22,8 +22,17 @@ const api: AppApi = {
     stats: () => ipcRenderer.invoke(IPC.CACHE_STATS),
     clear: () => ipcRenderer.invoke(IPC.CACHE_CLEAR)
   },
+  shelf: {
+    list: () => ipcRenderer.invoke(IPC.SHELF_LIST),
+    info: () => ipcRenderer.invoke(IPC.SHELF_INFO),
+    open: (req) => ipcRenderer.invoke(IPC.SHELF_OPEN, req),
+    relocate: (req) => ipcRenderer.invoke(IPC.SHELF_RELOCATE, req),
+    remove: (req) => ipcRenderer.invoke(IPC.SHELF_REMOVE, req),
+    saveProgress: (req) => ipcRenderer.invoke(IPC.SHELF_SAVE_PROGRESS, req)
+  },
   shell: {
-    openUserData: () => ipcRenderer.invoke(IPC.SHELL_OPEN_USERDATA)
+    openUserData: () => ipcRenderer.invoke(IPC.SHELL_OPEN_USERDATA),
+    openLibrary: () => ipcRenderer.invoke(IPC.SHELL_OPEN_LIBRARY)
   }
 }
 
