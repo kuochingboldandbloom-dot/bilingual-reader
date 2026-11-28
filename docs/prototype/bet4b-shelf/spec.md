@@ -1,28 +1,43 @@
 # bet④b「书架 + 进度记忆」技术规格
 
-**Goal:** PRD FR-01 / FR-03 / FR-04 / FR-05 / FR-11——启动进书架；导入过的书记在书架上，显示书名、格式、章数、上次读到的位置；重新打开回到上次的章与段；文件失效可重新定位；可从书架移除。顺带补上 FR-15 里一直没做的"翻译从当前阅读位置开始"。
+**Goal:** PRD FR-01 / FR-03 / FR-04 / FR-05 / FR-06 / FR-11——启动进书架；用户"导入"一本书时，把它**复制进固定的书库文件夹**，之后书架按书库里的路径记住它：书名、格式、章数、上次读到的位置；重新打开回到上次的章与段；可从书架移除。顺带补上 FR-15 里一直没做的"翻译从当前阅读位置开始"。
 
-**Architecture:** 书架是主进程里的一个小文件 `userData/shelf.json`，只存"文件路径 + 书名 + 进度"，不存正文与目录（打开时重新解析，EPUB < 70 ms）。主进程新增 `shelfService`（纯记录存取）与 `ipc/shelf.ts`（编排：打开、重定位）；渲染层新增 `useShelfStore` 与书架页，阅读 store 学会"当前段落"与"恢复位置"。
+**Architecture:** 主进程新增两样东西——`library`（书库文件夹：导入 = 校验 → 复制 → 去重）与 `shelfService`（`userData/shelf.json`：只存"书库路径 + 书名 + 进度"，不存正文与目录，打开时重新解析）。`ipc/shelf.ts` 负责编排；渲染层新增 `useShelfStore` 与书架页，阅读 store 学会"当前段落"与"恢复位置"。
 
-**Tech Stack:** 无新依赖。沿用 `settingsFile` 的同步读写与"损坏当空"的约定、`translationCache` 的"内存为主"思路、设置页清空缓存的两步确认。
+**Tech Stack:** 无新依赖。沿用 `settingsFile` 的同步读写与"损坏当空"的约定、设置页清空缓存的两步确认、设置页"打开用户数据目录"的现成写法。
 
-来源：`docs/pm/prds/2026-11-27-bilingual-reader-prd.md` FR-01/03/04/05/11/15；全局契约 `docs/prototype/bet1-ugly-version/spec.md`。
+来源：`docs/pm/prds/2026-11-27-bilingual-reader-prd.md` FR-01/03/04/05/06/11/15；全局契约 `docs/prototype/bet1-ugly-version/spec.md`。
 
 ---
 
 ## 1. 范围
 
 做：
-- 书架文件、主进程存取服务、五个 IPC 通道。
-- 书架页：列表（书名、格式、章数、读到的章、相对时间）、空状态（现打开引导）、失效书标灰、重新定位、两步确认移除。
+- 书库文件夹 `文档\双语对照阅读器书库`（`app.getPath('documents')` 下，第一次导入时创建）；导入时复制、同名去重。
+- 书架文件、主进程存取服务、IPC 通道。
+- 书架页：列表（书名、格式、章数、读到的章、相对时间）、空状态、失效书标灰与重新找到、两步确认移除、底部书库位置与「打开书库文件夹」。
 - 阅读页：工具栏「书架」按钮；当前段落追踪；恢复到上次的章与段并把该段滚到视口顶部；翻译队列从该段开始。
 - 进度按节流写盘：切章立刻写，滚动最多每秒一次，返回书架再写一次。
 
-不做：封面、书架搜索 / 排序 / 拖拽、多书同时打开、把正文或目录存盘、跨设备同步、按比例估算阅读百分比。
+不做：封面、书架搜索 / 排序 / 拖拽、多书同时打开、把正文或目录存盘、跨设备同步、阅读百分比、修改书库位置、按内容查重（见决策记录）。
 
-## 2. 数据
+## 2. 书库与书架数据
 
-### 2.1 文件 `userData/shelf.json`
+### 2.1 书库文件夹
+
+- 位置：`path.join(app.getPath('documents'), '双语对照阅读器书库')`；不做成设置项。
+- 导入 = **复制**，源文件不动。文件保留原名。
+- 书库里的副本归应用管，但用户可以手动放进去 / 删掉 / 备份——书架的 `exists` 标记和「重新找到它」就是为这种情况准备的。
+
+### 2.2 导入的去重规则
+
+| 情况 | 处理 |
+|---|---|
+| 书库里已有**同名且内容相同**的文件 | 不重复复制，直接用书库里那份 |
+| 书库里已有**同名但内容不同**的文件 | 存成 `文件名 (2).ext`，再冲突则 `(3)`，以此类推 |
+| 不同文件名、内容相同 | 算两本（按内容查重不在本期范围，见决策记录） |
+
+### 2.3 文件 `userData/shelf.json`
 
 ```json
 {
@@ -30,7 +45,7 @@
   "books": [
     {
       "id": "3f9a1c0e7b2d4a55",
-      "filePath": "D:/books/huckfinn.epub",
+      "filePath": "C:/Users/me/Documents/双语对照阅读器书库/huckfinn.epub",
       "title": "The Adventures of Huckleberry Finn",
       "format": "epub",
       "chapterCount": 46,
@@ -42,12 +57,12 @@
 }
 ```
 
-- `id` = `sha256(filePath).slice(0, 16)`，与 `bookService` 的 `bookId` 同一算法同一值（`bookIdOf` 提为共享函数）。
+- `id` = `sha256(filePath).slice(0, 16)`，与 `bookService` 的 `bookId` 同一算法同一值（`bookIdOf` 提为共享函数）。因为路径固定在书库里，同一本书永远同一个 id。
 - `progress` 为 `null` 表示没读过（刚导入）。
 - `chapterTitle` 随进度一起存，书架显示"读到 Chapter XII"不用重新解析。
 - 文件不存在、JSON 损坏、字段形状不对的条目 → 跳过该条 / 当空书架，不抛错（与 `settings.json` 一致）。
 
-### 2.2 类型（`src/shared/types.ts`）
+### 2.4 类型（`src/shared/types.ts`）
 
 ```ts
 export interface ReadingProgress {
@@ -72,18 +87,43 @@ export interface ShelfEntry extends Omit<ShelfRecord, 'filePath'> {
   /** 主进程 list 时用 existsSync 现算，不落盘 */
   exists: boolean
 }
-/** dialog:openBook 的新出参；added=false 表示这本书本来就在书架 */
+/** dialog:importBook 的出参；added=false 表示这本书本来就在书架 */
 export interface BookOpenResult {
   meta: BookMeta
   added: boolean
 }
 ```
 
-渲染进程永远拿不到 `filePath`（沿用 `BookMeta` 不带路径的既有边界）。
+渲染进程拿不到任何一本书的 `filePath`（沿用 `BookMeta` 不带路径的边界）；书库文件夹的位置可以给（底部显示用）。
 
 ## 3. 主进程
 
-### 3.1 `services/shelfService.ts`——只管记录，不碰对话框与解析
+### 3.1 `services/library.ts`——书库文件夹里的事
+
+```ts
+export interface Library {
+  dir: string
+  /** 确保书库文件夹存在；返回书库里的目标路径（已按 §2.2 去重），reused=true 表示书库里已有同一份、无需复制 */
+  planTarget(srcPath: string): Promise<{ destPath: string; reused: boolean }>
+  /** 把 src 复制到 dest；失败时清掉写了一半的文件再抛 FILE_UNREADABLE */
+  copy(srcPath: string, destPath: string): Promise<void>
+}
+export function createLibrary(deps: {
+  documentsDir: string
+  /** 默认 node:fs/promises 的这几个方法，测试注入 */
+  fs?: {
+    mkdir: (p: string, options: { recursive: true }) => Promise<unknown>
+    copyFile: (src: string, dest: string) => Promise<void>
+    readFile: (p: string) => Promise<Uint8Array>   // 同名比对内容用
+    unlink: (p: string) => Promise<void>
+  }
+}): Library
+```
+
+- `planTarget` 不读整本书的内容做哈希，同名文件直接逐字节比对（`Buffer.equals`）。
+- 源文件就在书库里（用户从书库文件夹里又选了一次）：`destPath === srcPath`，`reused=true`，不复制。
+
+### 3.2 `services/shelfService.ts`——只管记录，不碰对话框与文件复制
 
 ```ts
 export interface ShelfService {
@@ -95,7 +135,7 @@ export interface ShelfService {
   touch(meta: BookMeta, filePath: string): boolean
   /** 只改这一条的 progress；不在书架则忽略 */
   saveProgress(bookId: string, p: ReadingProgress): void
-  /** 重定位成功后调用：改路径；id 按新路径重算 */
+  /** 重新找到之后调用：旧 id 的记录改指向新路径，id 按新路径重算，progress 原样保留 */
   updatePath(oldId: string, meta: BookMeta, newPath: string): void
   remove(bookId: string): ShelfEntry[]
 }
@@ -103,24 +143,33 @@ export function createShelfService(deps: { shelfPath: string; exists?: (p: strin
 ```
 
 - 读写同步（文件几 KB），每次改动整文件写回；`exists` 默认 `existsSync`，测试注入。
-- `updatePath` 与书架里另一条撞 id（同一本书从新位置早就导入过）：删掉旧条，进度写进那条（旧条没进度就保留那条原有的）。
+- `updatePath` 与书架里另一条撞 id（重新找到的那份在书架里已经有记录）：删掉旧条，进度写进那条（旧条没进度就保留那条原有的）。
 
-### 3.2 `services/bookService.ts`
+### 3.3 `services/bookService.ts`
 
-加一个 `pathOf(bookId): string | undefined`（给"对话框打开后登记进书架"用）；`bookId` 的计算改调共享的 `bookIdOf`。其余不变。
+`bookId` 的计算改调共享的 `bookIdOf`；`openByDialog` 删除（对话框挪进导入流程，`pickFile` 依赖随之移除），其测试迁到 `ipc/shelf.test.ts`。其余不变。
 
-### 3.3 `ipc/shelf.ts`——编排
+### 3.4 `ipc/shelf.ts`——编排
 
 | 通道 | 入参 | 出参 | 行为 |
 |---|---|---|---|
-| `dialog:openBook`（改） | — | `BookOpenResult \| null` | 原流程；成功后 `shelf.touch(meta, path)`，`added` 一并返回 |
-| `shelf:open` | `{ bookId }` | `BookMeta` | 路径由主进程从书架取；不在书架 → `FILE_NOT_FOUND`「这本书不在书架里」；文件读不到 → `bookService` 原有的 `FILE_NOT_FOUND` |
-| `shelf:relocate` | `{ bookId }` | `ShelfEntry \| null` | 弹文件对话框（复用同一个 `pickFile`，过滤器三种格式）；取消返回 `null`；选中的文件 `openFile` 解析失败 → 原样抛 `AppError`，书架不动；成功 → `updatePath` + `touch`，返回更新后的条目 |
-| `shelf:remove` | `{ bookId }` | `ShelfEntry[]` | 删记录，返回新列表。不碰原文件与译文缓存 |
-| `shelf:saveProgress` | `{ bookId, progress }` | `void` | 渲染层的入参做形状校验（整数、非负），不合法直接忽略不抛 |
+| `dialog:importBook`（替代 `dialog:openBook`） | — | `BookOpenResult \| null` | 见下方"导入流程" |
 | `shelf:list` | — | `ShelfEntry[]` | |
+| `shelf:open` | `{ bookId }` | `BookMeta` | 路径由主进程从书架取；不在书架 → `FILE_NOT_FOUND`「这本书不在书架里」；文件读不到 → `bookService` 原有的 `FILE_NOT_FOUND`。成功后 `touch`（更新 `lastOpenedAt`） |
+| `shelf:relocate` | `{ bookId }` | `ShelfEntry \| null` | 弹文件对话框；取消返回 `null`；选中的文件走导入流程的 2–5 步（解析源文件 → 定目标 → 需要才复制 → 以书库路径打开），任一步失败 → 原样抛 `AppError`，书架不动；成功后改为 `updatePath` + `touch`，返回更新后的条目 |
+| `shelf:remove` | `{ bookId }` | `ShelfEntry[]` | 删记录，返回新列表。不碰书库里的副本，也不碰译文缓存 |
+| `shelf:saveProgress` | `{ bookId, progress }` | `void` | 入参做形状校验（整数、非负），不合法直接忽略不抛 |
+| `shell:openLibrary` | — | `void` | `shell.openPath(书库目录)`，与现有 `shell:openUserData` 同一写法 |
 
-`shelf:open` 成功后同样 `touch`（更新 `lastOpenedAt`）。所有通道经 `wrap()`。
+**导入流程**（`dialog:importBook`）：
+
+1. 对话框选文件（复用现有过滤器 `txt / md / epub` 与"记住上次目录"）；取消 → 返回 `null`。
+2. **先解析源文件**（`books.openFile(src)`）——坏文件在这里就被拒，不会进书库（FR-06）。
+3. `library.planTarget(src)` 定目标路径。
+4. `reused` 为 false 才 `library.copy`。
+5. `books.openFile(dest)`：以书库里的路径登记这本书（这样 `bookId` 对得上书架记录）；`shelf.touch(meta, dest)`；返回 `{ meta, added }`。
+
+所有通道经 `wrap()`。
 
 **安全边界**：渲染层只传 `bookId`，任何让主进程读磁盘的路径都来自书架文件或系统对话框。
 
@@ -138,17 +187,18 @@ load(): Promise<void>                 // shelf:list
 open(id): Promise<void>               // 调 reader.openFromShelf(entry)
 remove(id): Promise<void>             // shelf:remove → books
 relocate(id): Promise<void>           // shelf:relocate；返回条目则 open(entry.id)；null（取消）不动
-notice: Ref<AppError | null>          // 重定位解析失败时显示在书架顶部；每次动作开始时清空
+notice: Ref<AppError | null>          // 重新找到失败时显示在书架顶部；每次动作开始时清空
 ```
 
 ### 4.3 `features/shelf/Bookshelf.vue`
 
-- 头部：「书架」+ 右侧「导入书籍」按钮（调 `reader.openBook()`）。
-- 空书架：渲染现有的 `OpenBookScreen`（它只剩标题、说明、「打开书籍」按钮）。
+- 头部：「书架」+ 右侧「导入书籍」按钮（调 `reader.importBook()`）。
+- 空书架：说明文案——"导入一本 .txt / .md / .epub 书籍。导入会把书复制到「文档\双语对照阅读器书库」，原文件不动。"——和「导入书籍」按钮。
 - 每行：书名；第二行 `格式 · N 章`、`读到 {chapterTitle}`、相对时间；右侧「移除」（`hover` / 键盘聚焦可见）。
-- `exists === false`：整行弱化，第二行换成「文件不存在 · 重新找到它」，点击行触发 `relocate` 而不是打开。
-- 「移除」两步确认：第一次点变成「确认移除？」（副文案：不删除原文件，译文缓存保留），5 秒无操作复原；第二次点才删。同一时刻只有一行处于确认态。
+- `exists === false`：整行弱化，第二行换成「文件不在书库里 · 重新找到它」，点击行触发 `relocate` 而不是打开。
+- 「移除」两步确认：第一次点变成「确认移除？」（副文案：只从书架移除，不删书库里的副本，译文缓存保留），5 秒无操作复原；第二次点才删。同一时刻只有一行处于确认态。
 - 点击行 → `open(id)`。
+- 底部一行小字：「书库：{目录路径}」+「打开书库文件夹」。
 
 ### 4.4 `features/shelf/relativeTime.ts`
 
@@ -156,7 +206,7 @@ notice: Ref<AppError | null>          // 重定位解析失败时显示在书架
 
 ### 4.5 阅读页
 
-**工具栏**：「打开书籍」左边加「书架」按钮，发出 `backToShelf`。
+**工具栏**：原「打开书籍」改名「导入书籍」；它左边加「书架」按钮，发出 `backToShelf`。
 
 **当前段落**（`shared/core/readingPosition.ts`，纯函数）：
 
@@ -177,24 +227,26 @@ export function topVisible(edges: number[]): number
 - `backToShelf()`：先写，再 `runToken++` 让在途队列作废、`book = null`；
 - 调用失败静默（进度丢一次不影响阅读）。
 
-**已在书架的提示**：对话框导入返回 `added === false` → 阅读 store 新增的 `hint: Ref<string | null>` 置为「这本书已在书架中，直接打开」，`ReaderView` 用现有的 `<InfoBanner kind="info">` 显示（与 `notice` 分开：`notice` 是 `AppError`，错误码里没有"提示"这一类）；下次 `openBook` / `openFromShelf` 开始时清空。
+**已在书架的提示**：导入返回 `added === false` → 阅读 store 新增的 `hint: Ref<string | null>` 置为「这本书已在书架中，直接打开」，`ReaderView` 用现有的 `<InfoBanner kind="info">` 显示（与 `notice` 分开：`notice` 是 `AppError`，错误码里没有"提示"这一类）；下次 `importBook` / `openFromShelf` 开始时清空。
 
 ## 5. 边界与错误
 
 | 情形 | 处理 |
 |---|---|
+| 选了个坏文件 / DRM 书 | 第 2 步解析失败，`AppError` 原样返回；书库里不会出现它 |
+| 复制失败（磁盘满、没权限） | 清掉写了一半的文件，`FILE_UNREADABLE`「复制到书库失败：…」；不进书架 |
 | 书的文件被改过，章数变了 | 以重新解析为准（`touch` 更新 `chapterCount`）；进度章号越界 → 回到"新导入"起点 |
 | 段号越界（该章变短了） | 从该章第 0 段开始 |
-| 文件不存在，点行 | 走重定位；取消则停在书架 |
-| 重定位选了个坏文件 | `AppError` 原样显示在书架顶部横幅，书架不动 |
-| 重定位到书架里已有的另一条 | 合并为一条，进度保留 |
-| `shelf.json` 损坏 | 当空书架；下次写入即修复 |
+| 书库里的副本被用户删了，点行 | 走「重新找到它」（会重新复制一份进书库）；取消则停在书架 |
+| 重新找到时选了个坏文件 | `AppError` 显示在书架顶部横幅，书架不动 |
+| `shelf.json` 损坏 | 当空书架；下次写入即修复。书库里的文件都还在，重新导入即可 |
 | 直接关窗口 | 最多丢最后 1 秒的滚动位置 |
 
 ## 6. 测试
 
+- `library.test.ts`：书库目录按需创建、同名同内容不复制、同名不同内容 `(2)` / `(3)`、源文件就在书库里、复制失败清残留并抛 `FILE_UNREADABLE`。
 - `shelfService.test.ts`：空 / 损坏文件、touch 的新增与更新、倒序、`exists` 注入、`saveProgress` 只改一条、`updatePath` 重算 id 与撞 id 合并、`remove`。
-- `ipc/shelf.test.ts`：`shelf:open` 不传路径、不在书架的 `FILE_NOT_FOUND`、relocate 的取消 / 失败不动书架 / 成功、`saveProgress` 形状校验、`dialog:openBook` 的 `added`。
+- `ipc/shelf.test.ts`：导入流程五步的顺序与短路（取消、解析失败不复制、复制失败不进书架、reused 不复制、`added` 真假）、`shelf:open` 不传路径、不在书架的 `FILE_NOT_FOUND`、relocate 的取消 / 失败不动书架 / 成功、`saveProgress` 形状校验。
 - `relativeTime.test.ts`、`readingPosition.test.ts`：边界值。
 - `useShelfStore.test.ts`：load / remove / relocate 三种结果。
 - `Bookshelf.test.ts`（jsdom）：空状态、行信息、失效样式与点击触发 relocate、两步确认（含超时复原、同时只有一行）。
@@ -205,10 +257,10 @@ export function topVisible(edges: number[]): number
 
 | 需求 | 落点 |
 |---|---|
-| FR-01 导入后 ≤ 3 秒出现在书架 | 打开即 `touch`，解析本身 < 100 ms |
+| FR-01 导入后 ≤ 3 秒出现在书架 | 导入即 `touch`；解析 + 复制一本几 MB 的书远小于 3 秒 |
 | FR-03 书名 / 格式 / 章数 / 最近阅读时间、倒序、空状态 | §4.3 |
 | FR-04 移除弹确认、不删原文件、缓存保留 | §4.3 两步确认；`remove` 只删记录 |
-| FR-05 重复导入提示并直接打开 | `BookOpenResult.added` + `notice` |
-| FR-06 非法文件不入库 | 既有行为：`openFile` 抛错即不 `touch` |
+| FR-05 重复导入提示并直接打开 | §2.2 同名同内容去重 + `BookOpenResult.added` + `hint` |
+| FR-06 非法文件不入库 | §3.4 第 2 步先解析后复制 |
 | FR-11 记录章 + 段、重开定位并滚到视口顶部 | §4.5 |
 | FR-15 从当前阅读位置开始翻译 | §4.5 `translateAll(段)` |
