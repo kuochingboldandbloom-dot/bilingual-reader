@@ -8,11 +8,16 @@ const base = {
   total: 3,
   model: 'deepseek-flash',
   busy: true,
-  configured: true,
-  settingsPath: ''
+  configured: true
 }
 
 describe('StatusBar', () => {
+  it('未配置时提供「去设置」入口', () => {
+    const w = mount(StatusBar, { props: { ...base, configured: false, cached: 0 } })
+    expect(w.text().replace(/\s+/g, ' ')).toBe('尚未配置模型 去设置')
+    void w.find('button').trigger('click')
+    expect(w.emitted('openSettings')).toHaveLength(1)
+  })
   it('进行中显示进度；有缓存命中时附带数量', () => {
     expect(mount(StatusBar, { props: { ...base, cached: 0 } }).text()).toBe(
       '已译 1 / 3 段 · deepseek-flash'

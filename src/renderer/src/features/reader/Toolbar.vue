@@ -7,8 +7,19 @@ defineProps<{
   canPrev: boolean
   canNext: boolean
   tocOpen: boolean
+  fontSize: number
+  dark: boolean
 }>()
-const emit = defineEmits<{ prev: []; next: []; open: []; toggleToc: [] }>()
+const emit = defineEmits<{
+  prev: []
+  next: []
+  open: []
+  toggleToc: []
+  zoomIn: []
+  zoomOut: []
+  toggleTheme: []
+  openSettings: []
+}>()
 </script>
 
 <template>
@@ -17,6 +28,20 @@ const emit = defineEmits<{ prev: []; next: []; open: []; toggleToc: [] }>()
       打开书籍
     </button>
     <div class="tb-book" :title="bookTitle">{{ bookTitle }}</div>
+    <div class="tb-view">
+      <button type="button" class="tb-icon" title="减小字号" @click="emit('zoomOut')">A−</button>
+      <span class="tb-font">{{ fontSize }}</span>
+      <button type="button" class="tb-icon" title="增大字号" @click="emit('zoomIn')">A+</button>
+      <button
+        type="button"
+        class="tb-icon"
+        :title="dark ? '切换为浅色' : '切换为深色'"
+        @click="emit('toggleTheme')"
+      >
+        {{ dark ? '☀' : '☾' }}
+      </button>
+      <button type="button" class="tb-btn" title="设置" @click="emit('openSettings')">设置</button>
+    </div>
     <div class="tb-chapter">
       <button
         type="button"
@@ -92,11 +117,37 @@ const emit = defineEmits<{ prev: []; next: []; open: []; toggleToc: [] }>()
   white-space: nowrap;
   font-weight: 600;
 }
-.tb-chapter {
+.tb-view {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin-left: auto;
+}
+.tb-font {
+  min-width: 22px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.tb-icon {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1;
+}
+.tb-icon:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tb-chapter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--text-2);
 }
 .tb-nav {

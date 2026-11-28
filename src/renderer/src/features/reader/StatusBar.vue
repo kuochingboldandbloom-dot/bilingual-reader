@@ -6,7 +6,6 @@ defineProps<{
   model: string
   busy: boolean
   configured: boolean
-  settingsPath: string
 }>()
 const emit = defineEmits<{ openSettings: [] }>()
 </script>
@@ -18,10 +17,10 @@ const emit = defineEmits<{ openSettings: [] }>()
       <button
         type="button"
         class="status-link"
-        title="在资源管理器中显示 settings.json"
+        title="打开设置"
         @click="emit('openSettings')"
       >
-        去设置（{{ settingsPath }}）
+        去设置
       </button>
     </span>
     <span v-else-if="total === 0">本章无内容</span>

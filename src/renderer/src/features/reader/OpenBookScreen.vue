@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useReaderStore } from '@renderer/stores/useReaderStore'
-import { settingsApi } from '@renderer/api'
+import { useSettingsStore } from '@renderer/stores/useSettingsStore'
 import InfoBanner from './InfoBanner.vue'
 
 const store = useReaderStore()
+const settings = useSettingsStore()
 </script>
 
 <template>
@@ -13,9 +14,9 @@ const store = useReaderStore()
     <button type="button" class="open-btn" @click="store.openBook()">打开书籍</button>
     <InfoBanner v-if="store.notice" :message="store.notice.message" />
     <p v-if="store.settings && !store.settings.configured" class="hint">
-      尚未配置模型：请在
-      <button type="button" class="hint-link" @click="settingsApi.showFile()">settings.json</button>
-      中填入 apiKey。
+      尚未配置模型：请先
+      <button type="button" class="hint-link" @click="settings.open = true">打开设置</button>
+      填入接口地址、模型名与 API Key。
     </p>
   </div>
 </template>

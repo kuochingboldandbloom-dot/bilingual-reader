@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReaderStore } from '@renderer/stores/useReaderStore'
-import { settingsApi } from '@renderer/api'
+import { useSettingsStore } from '@renderer/stores/useSettingsStore'
 import Toolbar from './Toolbar.vue'
 import StatusBar from './StatusBar.vue'
 import InfoBanner from './InfoBanner.vue'
@@ -10,6 +10,7 @@ import ChapterList from './ChapterList.vue'
 import type { AppError } from '@shared/types'
 
 const store = useReaderStore()
+const settings = useSettingsStore()
 const tocOpen = ref(false)
 
 function onKey(e: KeyboardEvent): void {
@@ -35,7 +36,7 @@ watch(
   }
 )
 
-const CONFIG_ACTION = '请检查 settings.json 里的 baseUrl、model 与 apiKey'
+const CONFIG_ACTION = '请在设置里检查接口地址、模型名与 API Key'
 function describe(e: AppError | null): string {
   if (!e) return ''
   return e.code === 'CONFIG' ? `${e.message}。${CONFIG_ACTION}` : e.message
@@ -52,10 +53,16 @@ function describe(e: AppError | null): string {
       :can-prev="store.canPrev"
       :can-next="store.canNext"
       :toc-open="tocOpen"
+      :font-size="settings.reader?.fontSize ?? 17"
+      :dark="settings.isDark"
       @prev="store.prev()"
       @next="store.next()"
       @open="store.openBook()"
       @toggle-toc="tocOpen = !tocOpen"
+      @zoom-in="settings.zoom(1)"
+      @zoom-out="settings.zoom(-1)"
+      @toggle-theme="settings.toggleTheme()"
+      @open-settings="settings.open = true"
     />
     <ChapterList
       v-if="tocOpen && store.book"
@@ -72,8 +79,8 @@ function describe(e: AppError | null): string {
     <InfoBanner
       v-if="store.banner"
       :message="describe(store.banner)"
-      action-label="打开 settings.json"
-      @action="settingsApi.showFile()"
+      action-label="打开设置"
+      @action="settings.open = true"
     />
     <InfoBanner v-else-if="store.notice" :message="describe(store.notice)" kind="info" />
     <main class="content">
@@ -95,8 +102,7 @@ function describe(e: AppError | null): string {
       :model="store.settings?.model ?? ''"
       :busy="store.queueBusy"
       :configured="store.settings?.configured ?? false"
-      :settings-path="store.settings?.settingsPath ?? ''"
-      @open-settings="settingsApi.showFile()"
+      @open-settings="settings.open = true"
     />
   </div>
 </template>

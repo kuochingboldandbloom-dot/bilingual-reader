@@ -7,7 +7,7 @@ import type { AppError, Translation } from '@shared/types'
 vi.mock('@renderer/api', () => ({
   bookApi: { open: vi.fn(), getChapter: vi.fn() },
   translateApi: { paragraph: vi.fn() },
-  settingsApi: { status: vi.fn(), showFile: vi.fn() }
+  settingsApi: { status: vi.fn() }
 }))
 
 const meta = {
