@@ -12,7 +12,7 @@
 - 译文存在本机缓存：同一本书、同一模型再打开时直接显示，不重新请求、不重复计费；状态栏会标出「缓存 n」。
 - 有注释的段落，译文下方有一条虚线，列出 `〔1〕原文词` 和不超过 60 字的解释；同一个术语在一本书里只解释一次。
 - 工具栏：「目录」可跳任意章；`←` / `→` 切章；`A−` / `A+` 调字号；`☾` 切深浅色；「设置」打开设置页；状态栏显示进度与模型。
-- 设置页（右侧抽屉，Esc 关闭）分三组：**模型**——预设（DeepSeek / 豆包 / Ollama / 自定义）只改接口地址，key 留空表示不修改、界面上只显示 `sk-****1234` 掩码，「测试连接」用最小请求验证；**阅读**——字号 14–22、行距三档、主题（浅 / 深 / 跟随系统）、三套色卡（纸上书房 / 青黛 / 松烟），点即生效；**数据**——缓存条数与大小、两步确认清空、打开数据文件夹。
+- 设置页（右侧抽屉，Esc 关闭）分三组：**模型**——预设（DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义）切换时地址与默认模型一起换；模型名下拉（内置候选 + 「拉取列表」+ 手动输入）；每家服务各存一把 key，留空表示沿用、界面上只显示 `sk-****1234` 掩码；「测试连接」用最小请求验证；**阅读**——字号 14–22、行距三档、主题（浅 / 深 / 跟随系统）、三套色卡（纸上书房 / 青黛 / 松烟），点即生效；**数据**——缓存条数与大小、两步确认清空、打开数据文件夹。
 - 配置错误（key 无效、余额不足）会在顶部出红色横幅并停止翻译，点「打开设置」直接修；原文仍可读；单段网络失败只影响该段，可点「重试」。
 - 色彩全部走 `tokens.css` 的角色变量，三套色卡 × 浅 / 深两版，换肤只改这一个文件。
 
@@ -35,16 +35,18 @@ npm install --legacy-peer-deps
 
 ### 配置模型
 
-启动程序，点工具栏「设置」，在「模型」组里填接口地址、模型名和 API Key，先点「测试连接」确认能通，再点「保存模型设置」。预设下拉已内置三个常用服务，选了只需补 key：
+启动程序，点工具栏「设置」，在「模型」组里选服务预设、选模型、填 API Key，先点「测试连接」确认能通，再点「保存模型设置」。模型名是下拉框：候选来自内置列表，点「拉取列表」会从该服务的 `/models` 接口实时拉取；都不合适就选「手动输入…」自己填。
 
-| 预设 | 接口地址 | 说明 |
-|------|---------|------|
-| DeepSeek | `https://api.deepseek.com` | 默认；费用极低，一本 6 万词的小说大约几分钱 |
-| 豆包 | `https://ark.cn-beijing.volces.com/api/v3` | 火山方舟：模型名填控制台的推理接入点 ID（`ep-…`）或 Model ID，key 用方舟自己的 API Key（与 DeepSeek 不通用） |
-| Ollama | `http://localhost:11434/v1` | 本地模型，key 可随便填 |
-| 自定义 | 手填 | 任何 OpenAI 兼容接口 |
+| 预设 | 接口地址 | 模型名 | 说明 |
+|------|---------|--------|------|
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash`（默认）、`deepseek-v4-pro` | 费用极低，一本 6 万词的小说大约几分钱 |
+| 豆包（火山方舟） | `https://ark.cn-beijing.volces.com/api/v3` | 填控制台的推理接入点 ID（`ep-…`）或开通后的 Model ID | 方舟的模型要先开通，所以是手动输入 |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.3-flash`（默认）、`glm-4.7-flash`、`glm-5.3` | `glm-5.3` 强制开思考，翻译又慢又贵，不建议 |
+| Kimi | `https://api.moonshot.cn/v1` | `kimi-k2.6`（默认）、`kimi-k3`、`kimi-k3.1-pro` | |
+| Ollama | `http://localhost:11434/v1` | 「拉取列表」读本机，或手填如 `qwen3:8b` | key 随便填 |
+| 自定义 | 手填 | 手填 | 任何 OpenAI 兼容接口 |
 
-密钥经 Windows 系统加密（Electron safeStorage / DPAPI）后写入配置文件，密文绑定当前 Windows 账户；换电脑或重装系统后需重新填一次。
+**每家服务各存一把 key，互不覆盖**：切换预设时，key 输入框下会显示"这家服务已保存：sk-\*\*\*\*1234"，留空就是沿用。密钥经 Windows 系统加密（Electron safeStorage / DPAPI）写入配置文件，密文绑定当前 Windows 账户；换电脑或重装系统后需重新填。
 
 配置文件仍在 `%APPDATA%\bilingual-reader\settings.json`（设置页「数据」组可以一键打开所在文件夹），字段如下，也可以手改：
 
@@ -53,17 +55,17 @@ npm install --legacy-peer-deps
   "llm": {
     "baseUrl": "https://api.deepseek.com",
     "model": "deepseek-flash",
-    "apiKeyEnc": "系统加密后的密钥（由设置页写入）",
     "temperature": 0.3,
     "timeoutMs": 30000,
     "concurrency": 4
   },
+  "keyring": { "api.deepseek.com": "系统加密后的密钥（由设置页写入，按接口域名分槽）" },
   "reader": { "fontSize": 17, "lineSpacing": "normal", "theme": "system", "palette": "paper" },
   "lastDir": "上次打开书籍的目录（程序自动记录）"
 }
 ```
 
-旧版本留下的明文 `apiKey` 会在首次启动时自动转成 `apiKeyEnc`。
+旧版本留下的 `apiKey` / `apiKeyEnc` 会在首次启动时自动挪进 `keyring`。
 
 ### 运行
 
@@ -92,7 +94,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式启动（热更新） |
 | `npm run qa` | 质量门：类型检查 + 代码风格 + 架构规则 + 单元测试，提交前必跑 |
-| `npm test` | 只跑单元测试（136 个） |
+| `npm test` | 只跑单元测试（160 个） |
 | `npm run build:win` | 打包成 Windows 安装包（尚未验证） |
 
 ## 项目结构
@@ -133,7 +135,7 @@ bilingual-reader/
 
 ## 隐私说明
 
-- API key 只存在本机：经系统加密（safeStorage / DPAPI）写入 `settings.json`，不进代码；渲染进程只拿到掩码。
+- API key 只存在本机：经系统加密（safeStorage / DPAPI）写入 `settings.json` 的 `keyring`，按服务各一把；不进代码；渲染进程只拿到掩码。
 - 翻译时，书籍当前段落（加上前一段末尾 200 字符）会发送到你配置的模型接口。请自行确认这是否符合你对书籍版权与隐私的要求。
 - 译文缓存保存在 `%APPDATA%\bilingual-reader\cache\translations.json`（含原文派生的哈希与译文，不含 API key）。在设置页「数据」组清空，或直接删除这个文件。
 - 本仓库不含任何电子书文件；`spikes/fixtures/` 已被 `.gitignore` 排除。
@@ -144,12 +146,13 @@ bilingual-reader/
 |------|------|------|
 | bet① | TXT / MD、顺序翻译、目录跳章、错误分级 | ✅ |
 | bet② | 并发 4 段、本地缓存（重开不重译）、进度与缓存计数、切章中断、书内注释去重 | ✅ |
-| bet③ | 设置页（模型 / 并发 / 测试连接 / 字号 / 行距 / 主题 / 色卡切换 / 缓存管理）、key 加密存储 | ✅ 当前版本 |
+| bet③ | 设置页（模型 / 并发 / 测试连接 / 字号 / 行距 / 主题 / 色卡切换 / 缓存管理）、key 加密存储 | ✅ |
+| bet③.1 | 每家服务各存一把 key、模型名下拉（内置 + 拉取 + 手动）、新增智谱 GLM / Kimi 预设 | ✅ 当前版本 |
 | bet④ | EPUB 直接打开、书架 / 最近阅读 / 进度记忆 | 计划中 |
 | bet⑤ | 打包成 exe 双击即用 | 计划中 |
 | 后续 | 迁移到微信小程序 | 远期 |
 
-已知限制：注释去重只记本次打开过程，重开程序后重新计算（缓存命中所以不花钱）；仅支持 TXT / MD；密文绑定 Windows 账户，换机需重填 key；悬停高亮与长段折叠（PRD FR-10 / FR-14）未排期。
+已知限制：注释去重只记本次打开过程，重开程序后重新计算（缓存命中所以不花钱）；仅支持 TXT / MD；密文绑定 Windows 账户，换机需重填 key；悬停高亮与长段折叠（PRD FR-10 / FR-14）未排期；GLM / Kimi 的默认模型是否适合翻译尚未实测，强制思考的模型可能译文为空。
 
 ## 文档索引
 
@@ -158,7 +161,7 @@ bilingual-reader/
 - 界面原型（可在浏览器打开）：`docs/mockups/reader-v1.html`、`palettes.html`
 - 技术验证结论：`spikes/r1-epub/RESULT.md`、`r2-llm/RESULT.md`、`r3-speed/RESULT.md`
 - bet① 技术规格与实施计划：`docs/prototype/bet1-ugly-version/`（spec.md 为全局契约，随各 bet 同步）
-- bet② / bet③ 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`
+- bet② / bet③ / bet③.1 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`
 - 决策与日志：`.pm-wiki/`
 
 ## 技术栈

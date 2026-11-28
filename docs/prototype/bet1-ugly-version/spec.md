@@ -40,11 +40,12 @@ bilingual-reader/
       ipc/book.ts                   dialog:open → 解析 → 返回 BookMeta；book:getChapter
       ipc/translate.ts              translate:paragraph（bet② 起带缓存）
       ipc/translate.ts / ipc/settings.ts / ipc/wrap.ts   handler 一律用 wrap() 包成 Result
-      ipc/settings.ts               ③ settings:status/get/save/testConnection、cache:stats/clear、shell:openUserData
+      ipc/settings.ts               ③ settings:status/get/save/testConnection/listModels、cache:stats/clear、shell:openUserData
       services/bookService.ts       读文件 → decodeBuffer → parsePlainText → 内存 Map<bookId, Book>
       services/llmClient.ts         OpenAI 兼容请求、重试、错误分类（fetch 可注入）；thinking 仅对 deepseek.com 发
       services/connectionTest.ts    ③ 测试连接：max_tokens 8 最小请求
-      services/settingsFile.ts      读 userData/settings.json，合并默认值；③ saveSettings / migrateApiKey
+      services/modelList.ts         ③.1 GET /models 拉取模型列表
+      services/settingsFile.ts      读 userData/settings.json，合并默认值；③ saveSettings；③.1 keyring 存取 / 迁移
       services/secretStore.ts       ③ safeStorage 薄封装，不可用时 available=false
       services/translationCache.ts  ② 译文缓存（延迟落盘）；③ clear / stats
     preload/index.ts (+ index.d.ts) contextBridge 暴露 window.api
@@ -52,7 +53,7 @@ bilingual-reader/
       types.ts                      Book / ChapterMeta / Chapter / Paragraph / Translation / Note / Settings / SettingsView / SettingsPatch / AppError
       ipc-contract.ts               IPC 通道常量 + 请求/响应类型 + AppApi
       appearance.ts                 ③ 字号夹取、行距表、主题解析、色卡/主题/行距清单（纯函数）
-      settingsForm.ts               ③ LLM_PRESETS、presetIdOf、sanitizeLlm/sanitizeReader、maskKey、formatBytes
+      settingsForm.ts               ③ LLM_PRESETS（DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义，各带静态模型候选与填写提示）、presetIdOf、applyPreset、hostOf、modelOptions、sanitizeLlm/sanitizeReader、maskKey、formatBytes
       core/text.ts                  stripBom / normalizeNewlines
       core/encoding.ts              decodeBuffer（UTF-8 严格 → GB18030 回退）
       core/parsePlainText.ts        TXT/MD → Chapter[]
@@ -109,13 +110,15 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 /** 给渲染进程看的状态：永远不含 apiKey */
 export interface SettingsStatus { configured: boolean; model: string; concurrency: number; settingsPath: string }
-/** ③ 设置页可见的配置：密钥只给掩码 */
+/** ③ 设置页可见的配置；③.1 起密钥按接口主机名分组，只给掩码 */
 export interface SettingsView {
-  llm: Omit<LlmSettings, 'apiKey'>; hasApiKey: boolean; apiKeyMasked: string   // 'sk-****1234'
-  reader: ReaderSettings; settingsPath: string; secureStorage: boolean           // false = 本机不支持系统加密，密钥明文落盘
+  llm: Omit<LlmSettings, 'apiKey'>; reader: ReaderSettings; settingsPath: string
+  secureStorage: boolean                                   // false = 本机不支持系统加密，密钥明文落盘（plain: 前缀）
+  keyMasks: Record<string, string>                         // 'api.deepseek.com' → 'sk-****1234'
 }
-export interface SettingsPatch { llm?: Partial<Omit<LlmSettings, 'apiKey'>>; apiKey?: string; reader?: Partial<ReaderSettings> }  // apiKey 省略/空 = 不改
-export interface ConnectionTestForm { baseUrl: string; model: string; temperature: number; timeoutMs: number; apiKey?: string }  // apiKey 省略 = 用已保存的
+export interface SettingsPatch { llm?: Partial<Omit<LlmSettings, 'apiKey'>>; apiKey?: string; reader?: Partial<ReaderSettings> }  // apiKey 写进 hostOf(llm.baseUrl) 的槽位；省略/空 = 不改
+export interface ConnectionTestForm { baseUrl: string; model: string; temperature: number; timeoutMs: number; apiKey?: string }  // apiKey 省略 = 用该主机已保存的
+export interface ListModelsForm { baseUrl: string; apiKey?: string }                                              // ③.1 拉取模型列表，同上回退规则
 export interface ConnectionTestResult { model: string; ms: number }
 export interface CacheStats { count: number; bytes: number }
 
@@ -133,7 +136,8 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 | `settings:status` | — | `SettingsStatus` | 阅读页用：configured / model / concurrency / settingsPath |
 | `settings:get` ③ | — | `SettingsView` | 设置页打开时取：公开配置 + 密钥掩码 |
 | `settings:save` ③ | `SettingsPatch` | `SettingsView` | 校验（`CONFIG`）→ 落盘 → 密钥经 safeStorage 加密 → 返回新视图；主题变化时同步 `nativeTheme.themeSource` |
-| `settings:testConnection` ③ | `ConnectionTestForm` | `ConnectionTestResult` | 用表单值（key 留空用已存）发 `max_tokens 8` 最小请求，返回模型名与耗时 |
+| `settings:testConnection` ③ | `ConnectionTestForm` | `ConnectionTestResult` | 用表单值（key 留空用**该主机**已存的）发 `max_tokens 8` 最小请求，返回模型名与耗时 |
+| `settings:listModels` ③.1 | `ListModelsForm` | `string[]` | `GET {baseUrl}/models`（Bearer = 表单 key 或该主机已存的），取 `data[].id` 排序去重；失败 → `CONFIG` 并带服务器原因，面板退回手动输入 |
 | `cache:stats` ③ | — | `CacheStats` | 先 flush 再读文件大小：条数 + 字节 |
 | `cache:clear` ③ | — | `void` | 清空内存与 `translations.json` |
 | `shell:openUserData` ③ | — | `void` | 在资源管理器中打开 `%APPDATA%\bilingual-reader` |
@@ -147,6 +151,7 @@ export const IPC = {
   SETTINGS_GET: 'settings:get',
   SETTINGS_SAVE: 'settings:save',
   SETTINGS_TEST: 'settings:testConnection',
+  SETTINGS_LIST_MODELS: 'settings:listModels',
   CACHE_STATS: 'cache:stats',
   CACHE_CLEAR: 'cache:clear',
   SHELL_OPEN_USERDATA: 'shell:openUserData'
@@ -173,6 +178,7 @@ export interface AppApi {
     get: () => Promise<Result<SettingsView>>                               // ③
     save: (patch: SettingsPatch) => Promise<Result<SettingsView>>          // ③
     test: (form: ConnectionTestForm) => Promise<Result<ConnectionTestResult>>  // ③
+    listModels: (form: ListModelsForm) => Promise<Result<string[]>>             // ③.1
   }
   cache: { stats: () => Promise<Result<CacheStats>>; clear: () => Promise<Result<void>> }        // ③
   shell: { openUserData: () => Promise<Result<void>> }                     // ③（替代已删除的 settings:showFile）
@@ -187,7 +193,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }
 
 主进程用 `wrap(fn)` 包住业务函数把异常转成 `AppError`；渲染层 `api/` 用 `unwrap(result)` 把 `ok:false` 再抛成 `AppError`，store 只 catch 一种形状。`AppError.retryable` 由 `shared/errors.ts` 的 `appError(code, message, status?)` 按错误码推导（`RATE_LIMIT / SERVER / NETWORK` 可重试，其余不可重试）。
 
-**安全约束**：`apiKey` 明文只存在于主进程内存；落盘为 `apiKeyEnc`（safeStorage 加密后的 base64）；任何 IPC 出参不得包含它，入参只在 `settings:save / testConnection` 里出现（用户刚输入的新值）。
+**安全约束**：`apiKey` 明文只存在于主进程内存；落盘为 `keyring: { <接口主机名>: <密文或 plain:key> }`（③.1 起，替代 `llm.apiKeyEnc`，启动时自动迁移）；任何 IPC 出参不得包含它，入参只在 `settings:save / testConnection / listModels` 里出现（用户刚输入的新值）。
 
 ## 4. 核心纯函数（`src/shared/core`）
 
@@ -228,12 +234,15 @@ LLM 请求体固定：`response_format: { type: 'json_object' }`、`max_tokens: 
 
 ### 5.1 `settingsFile.ts`
 ```ts
-export function loadSettings(userDataPath: string, secrets?: SecretStore): Settings          // 每次读盘 + 解密 apiKeyEnc
-export function saveSettings(userDataPath: string, patch: SettingsPatch, secrets?: SecretStore): Settings   // 校验失败抛 CONFIG
-export function migrateApiKey(userDataPath: string, secrets: SecretStore): void   // ③ 启动时把明文 apiKey 转成 apiKeyEnc 并删除明文
+export function loadSettings(userDataPath: string, secrets?: SecretStore): Settings          // 每次读盘；apiKey = keyring[hostOf(llm.baseUrl)] 解密后的值
+export function saveSettings(userDataPath: string, patch: SettingsPatch, secrets?: SecretStore): Settings   // 校验失败抛 CONFIG；patch.apiKey 写进（新）baseUrl 主机名的槽位
+export function migrateKeyring(userDataPath: string, secrets: SecretStore): void   // ③.1 启动时把旧 llm.apiKeyEnc / 明文 apiKey 挪进 keyring[host]，幂等
+export function readKeyring(userDataPath, secrets?): Record<host, plainKey>        // 主进程内部用
+export function keyMasks(userDataPath, secrets?): Record<host, mask>                // 给设置页
+export function keyFor(userDataPath, secrets, baseUrl): string                      // 测试连接 / 拉取列表的 key 回退
 export function settingsPath(userDataPath: string): string
 ```
-文件位置 `%APPDATA%/bilingual-reader/settings.json`。落盘形状 `{ llm: {…, apiKeyEnc}, reader, lastDir }`；`secrets` 为空或加密不可用时退回明文 `apiKey`。渲染层每次要用设置都重新 `loadSettings`（设置页保存后无需重启）。
+文件位置 `%APPDATA%/bilingual-reader/settings.json`。落盘形状 `{ llm: {…公开字段}, keyring, reader, lastDir }`。密文 = `safeStorage.encryptString` 后的 base64（不带前缀）；加密不可用时写 `plain:<key>`。槽位按接口主机名（`shared/settingsForm.hostOf`），不按预设：自定义服务天然分开，预设换地址不用迁数据。渲染层每次要用设置都重新 `loadSettings`（设置页保存后无需重启）。
 
 ### 5.2 `llmClient.ts`
 ```ts
@@ -281,7 +290,13 @@ export async function testConnection(form: ConnectionTestForm, savedKey: string,
 复用 `llmClient.chatContent` 发 `max_tokens: 8` 的最小 chat 请求，不解析 JSON；返回实际模型名与耗时。错误走同一套错误码（401 → `CONFIG` 等）。
 
 ### 5.7 `main/ipc/settings.ts`（③）
-`registerSettingsHandlers(deps: { userDataPath, secrets, cache, onThemeChange })`：`status / get / save / test`、`cache:stats / clear`、`shell:openUserData`。`save` 校验通过后写盘，再调 `onThemeChange(settings.reader.theme)` 同步 `nativeTheme.themeSource`（`system | dark | light`）。
+`registerSettingsHandlers(deps: { userDataPath, secrets, cache, onThemeChange })`：`status / get / save / test / listModels`、`cache:stats / clear`、`shell:openUserData`。`save` 校验通过后写盘，再调 `onThemeChange(settings.reader.theme)` 同步 `nativeTheme.themeSource`（`system | dark | light`）。`test / listModels` 的 key 回退统一为 `keyFor(form.baseUrl)`——按表单里的服务取，不再取"整个配置唯一那把"。
+
+### 5.8 `modelList.ts`（③.1）
+```ts
+export async function listModels(baseUrl: string, apiKey: string, fetchImpl = fetch, timeoutMs = 10000): Promise<string[]>
+```
+`GET {baseUrl}/models`，`Authorization: Bearer`；取 `data[].id`，去重排序。没 key → `CONFIG`；非 2xx → `CONFIG` 并带服务器 `error.message`；响应没有 `data` 数组 → `BAD_OUTPUT`；网络 / 超时 → `NETWORK`。任何失败在面板上都只是一条提示，模型名退回手动输入。
 
 ## 6. 渲染层
 
@@ -314,17 +329,20 @@ actions:
 | `StatusBar` | `done/total/cached: number; model: string; busy; configured` | `openSettings` | 「已译 n / m 段 · 缓存 k · 模型」；未配置时「去设置」→ 打开设置页 |
 | `InfoBanner` | `message: string; actionLabel?: string; kind?: 'error' \| 'info'` | `action` | 错误横幅与提示共用一个组件；CONFIG 错误的「打开设置」= 打开设置页（③，替代 showFile） |
 | `OpenBookScreen` | — | — | 无书时的首页；未配置时「打开设置」 |
-| `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉只改 baseUrl + 表单 + 「测试连接」+「保存模型设置」；key 输入框留空 = 不改，旁边只显示掩码 `sk-****1234`）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
+| `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉 = DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义，切换时地址与默认模型名一起换、用户自填的保留；模型名是**下拉** = 预设静态候选 ∪ 该主机「拉取列表」结果 ∪ 末项「手动输入…」，当前模型不在候选里时自动落到手动输入并预填；key 输入框留空 = 不改，提示"这家服务已保存：sk-\*\*\*\*1234"按表单里的地址显示；「测试连接」「保存模型设置」）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
 
 ### 6.3 `useSettingsStore`（③）
 ```ts
 state: { open: boolean; view: SettingsView | null; cache: CacheStats | null; saving; error: string
-         testState: 'idle' | 'running' | 'ok' | 'error'; testMessage: string }
-getters: configured / reader / isDark
+         testState: 'idle' | 'running' | 'ok' | 'error'; testMessage: string
+         /* ③.1 */ modelsByHost: Record<host, string[]>; modelsState; modelsMessage }
+getters: configured（= 当前配置主机的 keyMasks 非空）/ reader / isDark
 actions:
   load()                 // settingsApi.get() + loadCache()
   save(patch)            // settingsApi.save → 更新 view → applyAppearance(view.reader) → useReaderStore().loadSettings()
   test(form) / clearCache() / zoom(delta) / toggleTheme() / setTheme(mode)
+  keyMask(baseUrl)       // ③.1 按表单地址查掩码
+  modelsFor(baseUrl) / listModels(form)   // ③.1 拉取结果按主机缓存在内存，重开清空
 ```
 外观落地（`features/settings/appearance.ts`）：在 `<html>` 上写 `data-palette` / `data-theme`，并设置 `--font-size-body` / `--line-height-body`；`theme='system'` 时渲染层用 `matchMedia('(prefers-color-scheme: dark)')` 解析实际明暗并监听变化。
 

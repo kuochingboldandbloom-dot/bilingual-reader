@@ -84,3 +84,13 @@
 - pm-branch-management：普通仓库（git-dir == common-dir）；merge-base = master 头 `bbd50e4`；用户选「合并到 master」→ `--ff-only` 并入 `614dd02`，合并后 142/142，功能分支已删除。
 - 收尾时发现 `tsconfig.*.tsbuildinfo` 被 `git add -A` 带入仓库，已 `git rm --cached` 并加入 `.gitignore`。
 - 经验沉淀：`synthesis/bet3-settings.md`。欠债：按服务分别存 key（keyring），独立小分支做。
+
+## 2026-11-28 bet③.1「多服务 key 钥匙串 + 模型下拉」
+
+- 起因：用户验收 bet③ 时提出"切回 DeepSeek 要重输 key"，并要求模型名改下拉、补 GLM / Kimi。决定现在做（设置模块上下文还热，bet④ 不碰这块）。计划 `docs/prototype/bet3-1-keyring-models/plan.md`，分支 `feat/bet3-1-keyring-models`。
+- 设计决定（`decisions/bet3-1-keyring.md`）：key 槽位按接口主机名不按预设；明文回退 `plain:` 前缀；启动 `migrateKeyring` 幂等迁移 `apiKeyEnc` / 明文；`SettingsView.keyMasks` 取代 `hasApiKey / apiKeyMasked`；模型候选 = 预设静态 ∪ `/models` 拉取 ∪ 手动输入。
+- 新增：`main/services/modelList.ts`、`shared/settingsForm` 的 `hostOf / modelOptions / MANUAL_MODEL`、GLM / Kimi 预设、IPC `settings:listModels`、store 的 `keyMask / modelsFor / listModels`、面板的模型下拉与「拉取列表」。
+- 与计划的偏差：① 测试夹具写错（keyring 明文值漏了 `plain:` 前缀，程序正确判为密文 → 空），改夹具不改实现；② 「手动输入」需要一个显式 `manual` 标记，否则选了手动后 getter 又把值算回列表项，文本框不出现；③ Pinia setup store 外取 state 不能带 `.value`；④ 预设下拉补 `data-testid`。
+- 真实链路：`listModels` 对 DeepSeek 335 ms 返回 `deepseek-flash,deepseek-v4-pro`；错 key → 401 CONFIG。
+- `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (47 files)` + 160 个测试全绿。
+- 下一步：用户手工验收 7 项（含 GLM / Kimi 真实翻译）→ pm-branch-management 收尾。
