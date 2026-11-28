@@ -119,3 +119,14 @@
 - **样本版权问题**：Task 0 把三本 EPUB 当"公版书"入了库。核对 OPF 元数据发现是商业出版版本（The Floating Press / RosettaBooks / Holt）。提交未推送，用户决定移出仓库：`tests/fixtures/epub/` 加 gitignore、从分支历史移除、集成测试在样本缺失时跳过。README 隐私说明同步更正。
 - `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (53 files)` + 198 个测试全绿。
 - 下一步：用户手工验收 6 项（主进程有改动，需重开 `启动阅读器.cmd`）→ pm-branch-management 收尾。
+
+### 2026-11-28 bet④a 验收反馈修复
+
+- 用户反馈（《到灯塔去》）：其他阅读器里 Foreword 与 The Window 之间有一句 `To experience The RosettaBooks Connection…: www.RosettaBooks.com/ToTheLighthouse`，本程序里找不到。
+- 查实：那句网址在书里是 `<h4><strong>`——出版社拿标题标签做加粗放大。`parseEpub` 的 `toParas` 原先把切片内**所有**标题块当"章名"整块丢弃，于是丢了内容。统计三本书：Huck Finn 被丢 50 个标题（47 个 `*` 场景分隔 + 书名页 `MARK TWAIN` 等）、Lighthouse 5 个（网址 ×2、`VIRGINIA WOOLF`、书名 ×2）。
+- 规则改为：切片第 0 块（章标记）不进；文本等于章名（忽略大小写）不进；纯标点符号（`* * *`）不进；**其余标题进正文**。原用例"h4 同样不进正文"编码的正是错规则，按新规则改断言（不是为绿改）。
+- 顺带发现并修：书自带的目录页在首章之前时不受"目录页过滤"约束，Lighthouse 前言里混着 43 行 `Chapter N` 链接文字。现在前言按文件拼，整页是目录条目的文件剔除；`isContentsPage` 的判定同时认目录标签。
+- 三本真书章数不变（46 / 43 / 1），新增真书断言钉住网址出现两次、前言无目录行、章名不重复进正文。
+- "大写/格式丢失"：核对 `stylesheet.css`，全表没有 `text-transform`，文件里文字就是 `The Window`（斜体、加粗、1.4em、右对齐）。本程序按规格不解析 CSS，所以丢的是斜体加粗字号对齐，不是大小写；用户另一款软件显示全大写的来源未核实。
+- **未修、待用户定**：分部标题页（`The Window` / `Time Passes` / `The Lighthouse`）不在 NCX 里，目前落成相邻位置的普通段落（前言最后一段、第一部 Chapter 19 末段、第二部 Chapter 10 末段），且会送去翻译；NCX 是平的、章号每部重排，目录里出现三个 `Chapter 1`。规格明确"不做两级目录"，是否用"未入目录的短标题页自成一章"处理，等用户决定。
+- `npm run qa`：201 测试全绿。

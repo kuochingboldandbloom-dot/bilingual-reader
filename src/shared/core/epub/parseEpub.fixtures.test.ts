@@ -34,6 +34,10 @@ describe.skipIf(!haveFixtures)('parseEpub · 真书', () => {
     // 原书 43 章：Chapter I–XLII + Chapter the Last
     expect(body(r).at(-1)?.title).toBe('Chapter the Last')
     expect(r.chapters.filter((c) => c.kind === 'front').length).toBe(0)
+    // 章名标题不重复进正文；作者名、场景分隔之外的标题保留；`* * *` 装饰不进
+    expect(body(r)[3]?.paragraphs[0]?.text).toMatch(/^YOU don't know about me/)
+    expect(body(r)[0]?.paragraphs.map((p) => p.text)).toContain('MARK TWAIN')
+    expect(r.chapters.every((c) => c.paragraphs.every((p) => !/^[\s*]+$/.test(p.text)))).toBe(true)
   })
 
   it('Lighthouse：52 个空隔页不算章，43 个正文章，版权页进前言', () => {
@@ -44,6 +48,16 @@ describe.skipIf(!haveFixtures)('parseEpub · 真书', () => {
     expect(r.chapters[0]?.kind).toBe('front')
     expect(r.chapters[0]?.paragraphs.length ?? 0).toBeGreaterThan(0)
     expect(body(r).at(-1)?.title).toBe('eBook Info')
+    // 验收发现：出版社拿 <h4> 当加粗排的网址原先被当"标题"整块丢掉
+    const front = r.chapters[0]?.paragraphs.map((p) => p.text) ?? []
+    expect(front).toContain('www.RosettaBooks.com/ToTheLighthouse')
+    expect(
+      r.chapters.flatMap((c) => c.paragraphs.filter((p) => p.text === 'www.RosettaBooks.com/ToTheLighthouse'))
+    ).toHaveLength(2)
+    // 书自带的目录页（43 行 Chapter N 链接）不进前言
+    expect(front.filter((t) => /^chapter\s+\d+$/i.test(t)).length).toBe(0)
+    // 分部标题页不在 NCX 里：目前落成前言的最后一段（结构问题待定，见 log）
+    expect(front.at(-1)).toBe('The Window')
   })
 
   it('Old Man：目录为空 → 整本单章，长段被切开', () => {

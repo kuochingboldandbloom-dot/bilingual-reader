@@ -19,15 +19,29 @@ const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 const H1_TO_H3 = new Set(['h1', 'h2', 'h3'])
 const CONTENTS_TITLE = /^(contents|table of contents|目录)$/i
 const CHAPTER_LINE = /^chapter\s+[ivxlc\d]+$/i
+/** 只有标点、符号、空白：`* * *`、`※`、分隔线之类的场景分隔装饰 */
+const DECORATION = /^[\s\p{P}\p{S}]*$/u
 const text = (b: Uint8Array): string => new TextDecoder('utf-8').decode(b)
 const numbered = (texts: string[]): Paragraph[] => texts.map((t, index) => ({ index, text: t }))
+const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
-/** 目录页：标题就是 Contents，或 ≥ 5 段里 ≥ 80% 是 "Chapter N" */
-function isContentsPage(title: string, paras: string[]): boolean {
-  if (CONTENTS_TITLE.test(title.trim())) return true
+/**
+ * 目录页：整页都是"目录条目"——≥ 5 段里 ≥ 80% 是目录标签或 "Chapter N"。
+ * 书自带的 Contents 页通常整页是 `<a>` 链接文字，标题可能是 Contents，也可能没有标题。
+ */
+function isContentsPage(paras: string[], labels: ReadonlySet<string>): boolean {
   if (paras.length < 5) return false
-  const hits = paras.filter((t) => CHAPTER_LINE.test(t)).length
+  const hits = paras.filter((t) => labels.has(norm(t)) || CHAPTER_LINE.test(t)).length
   return hits / paras.length >= 0.8
+}
+
+/**
+ * 标题块进不进正文。章名标题只是标签的重复，不进；纯装饰不进；
+ * 其余标题（出版社拿 h4 当加粗用的广告语、章内小节名）是正文，进——丢了就是丢内容。
+ */
+function isContentHeading(b: Block): boolean {
+  const n = norm(b.text)
+  return !!n && !DECORATION.test(n)
 }
 
 type Mark = { title: string; idx: number }
@@ -91,15 +105,24 @@ export function parseEpub(bytes: Uint8Array): EpubBook {
   marks = marks.filter((m, i) => i === 0 || m.idx !== marks[i - 1].idx)
 
   // 5. 切章：首章之前 = 前言；相邻叶子之间 = 一章
-  const toParas = (slice: Block[]): string[] =>
-    slice.filter((b) => !HEADINGS.has(b.tag)).flatMap((b) => splitLong(b.text))
+  //    切片第 0 块是章标记本身，不进正文；其余标题块只放行"是内容"的
+  const labels = new Set(leaves.map((l) => norm(l.label)))
+  const toParas = (slice: Block[], title: string): string[] =>
+    slice
+      .filter((b, i) => !HEADINGS.has(b.tag) || (i > 0 && isContentHeading(b) && norm(b.text) !== norm(title)))
+      .flatMap((b) => splitLong(b.text))
   const chapters: Chapter[] = []
-  const front = toParas(blocks.slice(0, marks[0].idx))
+  // 前言按文件拼：书自带的目录页整页是链接条目，不是正文，按文件剔除
+  const front: string[] = []
+  for (const [, seg] of Map.groupBy(blocks.slice(0, marks[0].idx), (b) => b.file)) {
+    const paras = toParas(seg, '')
+    if (!isContentsPage(paras, labels)) front.push(...paras)
+  }
   if (front.length) chapters.push({ index: 0, title: '前言', paragraphs: numbered(front), kind: 'front' })
   marks.forEach((m, i) => {
     const end = i + 1 < marks.length ? marks[i + 1].idx : blocks.length
-    const paras = toParas(blocks.slice(m.idx, end))
-    if (!paras.length || isContentsPage(m.title, paras)) return
+    const paras = toParas(blocks.slice(m.idx, end), m.title)
+    if (!paras.length || CONTENTS_TITLE.test(m.title.trim()) || isContentsPage(paras, labels)) return
     chapters.push({ index: 0, title: m.title.trim() || `第 ${i + 1} 节`, paragraphs: numbered(paras) })
   })
 

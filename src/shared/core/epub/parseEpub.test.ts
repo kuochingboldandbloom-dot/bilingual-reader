@@ -141,11 +141,11 @@ describe('parseEpub', () => {
       })
     )
     expect(byHeadings.mode).toBe('headings')
-    // h4 不算切章依据，但它是标题块，同样不进正文
+    // h4 不是切章依据；它不是章名，所以是内容，进正文（bet④a 验收修正：原先整块丢弃，丢了出版社拿 h4 排的广告语）
     expect(byHeadings.chapters.map((c) => [c.index, c.title, c.paragraphs.map((p) => p.text)])).toEqual([
       [0, '前言', ['intro']],
       [1, 'Alpha', ['a']],
-      [2, 'Beta', ['b', 'c']]
+      [2, 'Beta', ['b', 'Deep heading', 'c']]
     ])
     const single = parseEpub(book({ title: 'T', noToc: true, docs: { 'a.xhtml': '<p>Only text.</p>' } }))
     expect(single.mode).toBe('single')
@@ -186,5 +186,50 @@ describe('parseEpub', () => {
       extra: [{ path: 'META-INF/encryption.xml', text: encryption(['OEBPS/Fonts/f.otf']) }]
     })
     expect(titles(parseEpub(fontsOnly))).toEqual(['T'])
+  })
+
+  it('标题块：章名本身、重复的章名、纯装饰不进正文；其余标题（被当加粗用的、节内小标题）进正文', () => {
+    const r = parseEpub(
+      book({
+        docs: {
+          'c1.xhtml':
+            '<h2>Chapter One</h2><p>Body.</p><h4>www.example.com/Book</h4><h2>* * *</h2><h3>II</h3><p>More.</p><h2>CHAPTER ONE</h2><p>End.</p>'
+        },
+        points: [{ label: 'Chapter One', src: 'c1.xhtml' }]
+      })
+    )
+    expect(r.chapters[0]?.paragraphs.map((p) => p.text)).toEqual([
+      'Body.',
+      'www.example.com/Book',
+      'II',
+      'More.',
+      'End.'
+    ])
+  })
+
+  it('首章之前的目录页（整页都是目录条目）不进前言；标题退路切章时同样只丢章名标题', () => {
+    const r = parseEpub(
+      book({
+        docs: {
+          'title.xhtml': '<p>Copyright.</p>',
+          'toc.xhtml': '<p>eForeword</p><p>Chapter 1</p><p>Chapter 2</p><p>Chapter 3</p><p>Chapter 4</p><p>Chapter 5</p>',
+          'c1.xhtml': '<p>Body.</p>'
+        },
+        points: [{ label: 'Chapter 1', src: 'c1.xhtml' }, { label: 'Chapter 2', src: 'c1.xhtml' }]
+      })
+    )
+    expect(r.chapters[0]).toMatchObject({ kind: 'front', paragraphs: [{ index: 0, text: 'Copyright.' }] })
+    expect(r.chapters[0]?.paragraphs.length).toBe(1)
+
+    // 标题退路模式：h1–h3 本身是切章依据，所以节内小标题用 h4 验证"只丢章名"
+    const byHeadings = parseEpub(
+      book({ noToc: true, docs: { 'a.xhtml': '<p>Intro.</p><h1>Part I</h1><p>Text.</p><h4>A section</h4><p>More.</p><h1>Part II</h1><p>Two.</p><h2>Part I</h2>' } })
+    )
+    expect(byHeadings.mode).toBe('headings')
+    expect(byHeadings.chapters.map((c) => [c.title, c.paragraphs.map((p) => p.text)])).toEqual([
+      ['前言', ['Intro.']],
+      ['Part I', ['Text.', 'A section', 'More.']],
+      ['Part II', ['Two.']]
+    ])
   })
 })

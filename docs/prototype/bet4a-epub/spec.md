@@ -87,7 +87,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook
 
 ### 3.2 XHTML → 块（`docToBlocks`）
 - 删除 `script / style / head / nav`。
-- `h1–h6`：一块，tag = 标签名，仅作锚点 / 退路标题，**不进正文**。
+- `h1–h6`：一块，tag = 标签名。作锚点 / 退路标题；进不进正文见 §3 第 5 条（章名与装饰不进，其余进）。
 - 块级 `p / blockquote / pre / dd / dt / td / th / figcaption`：一块 = 元素全文（空白压成单空格）。`p` 内含 `<br>` → 按 `<br>` 切成多块。
 - 容器 `div / section / article / aside / body / main / header / footer / li / blockquote / td / dd / dt`：没有块级子元素 → 自身一块；有 → 直接文本子节点合成一块，再递归子元素。
 - 其余元素（`span / a / em …` 出现在非块上下文）→ 递归子节点。
@@ -102,9 +102,9 @@ export function parseEpub(bytes: Uint8Array): EpubBook
 1. 按 spine 顺序把所有文档的块串成一个数组；锚点表：`path` → 该文档第一块的下标，`path#id` → 该 id 所在块的下标。
 2. 叶子定位优先级：`path#frag` 命中锚点 → 该块；`path` 命中 → 文档首块；都没命中 → **丢弃该叶子**。定位后按块下标升序；下标相同的只留第一个。
 3. **退路**：叶子数为 0 → 取正文里 `h1–h3` 且 ≤ 60 字的块当叶子，数量在 2–200 之间才用（`mode = 'headings'`）；还不行 → 整本单章，标题 = 书名或「全文」（`mode = 'single'`）。有 NCX/nav 且至少一个叶子定位成功 → `mode = 'toc'`。
-4. 第一个叶子之前的块（去掉标题块）= 前言：有内容就合成第 0 章「前言」，`kind = 'front'`，段落按 `splitLong` 切。
-5. 相邻两个叶子之间的块 = 一章：标题 = 叶子 label（空则「第 N 节」），段落 = 非标题块文本经 `splitLong`。
-6. **目录页过滤**：章标题匹配 `/^(contents|table of contents|目录)$/i`， 或段数 ≥ 5 且 ≥ 80% 段落匹配 `/^chapter\s+[ivxlc\d]+$/i` → 整章丢弃。
+4. 第一个叶子之前的块 = 前言：有内容就合成第 0 章「前言」，`kind = 'front'`，段落按 `splitLong` 切。前言按文件拼，其中整页是目录条目的文件（判定同第 6 条）剔除。
+5. 相邻两个叶子之间的块 = 一章：标题 = 叶子 label（空则「第 N 节」），段落 = 各块文本经 `splitLong`。**标题块**：切片第 0 块（章标记本身）不进；文本等于章名（忽略大小写，页眉重复的章名）不进；只含标点符号的（`* * *` 场景分隔）不进；**其余标题进正文**——出版社常拿 `h4` 当加粗放大排版（广告语、网址、作者名），整块丢弃就是丢内容（验收发现）。
+6. **目录页过滤**：章标题匹配 `/^(contents|table of contents|目录)$/i`， 或段数 ≥ 5 且 ≥ 80% 段落是目录标签或匹配 `/^chapter\s+[ivxlc\d]+$/i` → 整章丢弃。
 7. **0 段的章丢弃**（空隔页文件）。
 8. 剩余章重新编号 `index = 0..n-1`，段落编号 `index = 0..m-1`；全部丢弃 → `chapters = []`。
 
