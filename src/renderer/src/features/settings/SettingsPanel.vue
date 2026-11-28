@@ -63,6 +63,16 @@ const modelsHint = computed(() => settings.modelsMessage || preset.value?.modelH
 async function fetchModels(): Promise<void> {
   await settings.listModels({ baseUrl: form.baseUrl, apiKey: form.apiKey })
 }
+/**
+ * 预设没有固定模型表（方舟 / Ollama / 自定义）且这家服务存过 key → 自动拉一次，
+ * 免得每次都要先点「拉取列表」。拉过（含失败）就不再自动拉。
+ */
+function autoFetch(): void {
+  if (!preset.value || preset.value.models.length > 0) return
+  if (!savedKeyMask.value || settings.modelsTried(form.baseUrl)) return
+  void fetchModels()
+}
+watch(presetId, autoFetch, { immediate: true })
 
 const toInt = (v: string | number): number => Math.trunc(Number(v))
 

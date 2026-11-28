@@ -187,6 +187,74 @@ describe('SettingsPanel', () => {
     w.unmount()
   })
 
+  it('有固定模型表的预设（DeepSeek）打开面板不自动拉，存了 key 也不拉', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await flushPromises()
+    expect(settingsApi.listModels).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('没有固定模型表的预设（方舟）存过 key → 打开面板自动拉一次，已存的模型名出现在下拉并选中', async () => {
+    vi.mocked(settingsApi.get).mockResolvedValueOnce({
+      ...view,
+      llm: { ...view.llm, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-pro-260915' },
+      keyMasks: { 'ark.cn-beijing.volces.com': 'ar****abcd' }
+    })
+    vi.mocked(settingsApi.listModels).mockResolvedValue(['doubao-seed-2-1-lite-260915', 'doubao-seed-2-1-pro-260915'])
+    setActivePinia(createPinia())
+    const s = useSettingsStore()
+    s.open = true
+    await s.load()
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await flushPromises()
+    expect(settingsApi.listModels).toHaveBeenCalledTimes(1)
+    expect(settingsApi.listModels).toHaveBeenCalledWith({
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+      apiKey: ''
+    })
+    expect(optionValues(w)).toEqual(['doubao-seed-2-1-lite-260915', 'doubao-seed-2-1-pro-260915', '__manual__'])
+    expect((w.find('[data-testid="model-select"]').element as HTMLSelectElement).value).toBe(
+      'doubao-seed-2-1-pro-260915'
+    )
+    expect(w.find('[data-testid="model"]').exists()).toBe(false)
+    expect(w.text()).toContain('已拉取 2 个')
+    w.unmount()
+  })
+
+  it('切到没存过 key 的方舟 → 不自动拉，提示先填 key 再拉取', async () => {
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await w.find('[data-testid="preset"]').setValue('doubao')
+    await flushPromises()
+    expect(settingsApi.listModels).not.toHaveBeenCalled()
+    expect(w.text()).toContain('拉取列表')
+    expect(w.text()).toContain('开通')
+    w.unmount()
+  })
+
+  it('自动拉取失败不重试：切走再切回不再次请求', async () => {
+    vi.mocked(settingsApi.get).mockResolvedValueOnce({
+      ...view,
+      llm: { ...view.llm, baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'ep-abc' },
+      keyMasks: { 'ark.cn-beijing.volces.com': 'ar****abcd', 'api.deepseek.com': 'sk-****1234' }
+    })
+    vi.mocked(settingsApi.listModels).mockRejectedValue({ code: 'NETWORK', message: '拉取模型列表失败：x' })
+    setActivePinia(createPinia())
+    const s = useSettingsStore()
+    s.open = true
+    await s.load()
+    const w = mount(SettingsPanel, { attachTo: document.body })
+    await flushPromises()
+    expect(settingsApi.listModels).toHaveBeenCalledTimes(1)
+    expect(w.text()).toContain('拉取模型列表失败')
+    await w.find('[data-testid="preset"]').setValue('deepseek')
+    await w.find('[data-testid="preset"]').setValue('doubao')
+    await flushPromises()
+    expect(settingsApi.listModels).toHaveBeenCalledTimes(1)
+    // 用户自填的模型名切预设时保留，仍走手动输入
+    expect((w.find('[data-testid="model"]').element as HTMLInputElement).value).toBe('ep-abc')
+    w.unmount()
+  })
+
   it('key 提示按表单里的地址显示：切到没存过 key 的服务就不再显示 DeepSeek 的掩码', async () => {
     const w = mount(SettingsPanel, { attachTo: document.body })
     expect(w.text()).toContain('sk-****1234')

@@ -137,7 +137,7 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 | `settings:get` ③ | — | `SettingsView` | 设置页打开时取：公开配置 + 密钥掩码 |
 | `settings:save` ③ | `SettingsPatch` | `SettingsView` | 校验（`CONFIG`）→ 落盘 → 密钥经 safeStorage 加密 → 返回新视图；主题变化时同步 `nativeTheme.themeSource` |
 | `settings:testConnection` ③ | `ConnectionTestForm` | `ConnectionTestResult` | 用表单值（key 留空用**该主机**已存的）发 `max_tokens 8` 最小请求，返回模型名与耗时 |
-| `settings:listModels` ③.1 | `ListModelsForm` | `string[]` | `GET {baseUrl}/models`（Bearer = 表单 key 或该主机已存的），取 `data[].id` 排序去重；失败 → `CONFIG` 并带服务器原因，面板退回手动输入 |
+| `settings:listModels` ③.1 | `ListModelsForm` | `string[]` | `GET {baseUrl}/models`（Bearer = 表单 key 或该主机已存的），取 `data[].id` 排序去重，只留能输出文本的模型（剔掉 `domain` 为视频 / 图片 / 3D / 向量的，或 `modalities.output_modalities` 不含 `text` 的——方舟会把 48 个模型一起返回）；失败 → `CONFIG` 并带服务器原因，面板退回手动输入 |
 | `cache:stats` ③ | — | `CacheStats` | 先 flush 再读文件大小：条数 + 字节 |
 | `cache:clear` ③ | — | `void` | 清空内存与 `translations.json` |
 | `shell:openUserData` ③ | — | `void` | 在资源管理器中打开 `%APPDATA%\bilingual-reader` |
@@ -296,7 +296,7 @@ export async function testConnection(form: ConnectionTestForm, savedKey: string,
 ```ts
 export async function listModels(baseUrl: string, apiKey: string, fetchImpl = fetch, timeoutMs = 10000): Promise<string[]>
 ```
-`GET {baseUrl}/models`，`Authorization: Bearer`；取 `data[].id`，去重排序。没 key → `CONFIG`；非 2xx → `CONFIG` 并带服务器 `error.message`；响应没有 `data` 数组 → `BAD_OUTPUT`；网络 / 超时 → `NETWORK`。任何失败在面板上都只是一条提示，模型名退回手动输入。
+`GET {baseUrl}/models`，`Authorization: Bearer`；取 `data[].id`，只留聊天 / 文本模型（方舟实测返回 48 个，混着视频、图片、3D、向量模型），去重排序。没 key → `CONFIG`；非 2xx → `CONFIG` 并带服务器 `error.message`；响应没有 `data` 数组 → `BAD_OUTPUT`；网络 / 超时 → `NETWORK`。任何失败在面板上都只是一条提示，模型名退回手动输入。已实测：DeepSeek 返回 `deepseek-flash, deepseek-v4-pro`；方舟支持该接口，未开通的模型调用时返回 404 `ModelNotOpen`（所以方舟不做静态候选，只能拉取或手动输入）。
 
 ## 6. 渲染层
 
@@ -329,7 +329,7 @@ actions:
 | `StatusBar` | `done/total/cached: number; model: string; busy; configured` | `openSettings` | 「已译 n / m 段 · 缓存 k · 模型」；未配置时「去设置」→ 打开设置页 |
 | `InfoBanner` | `message: string; actionLabel?: string; kind?: 'error' \| 'info'` | `action` | 错误横幅与提示共用一个组件；CONFIG 错误的「打开设置」= 打开设置页（③，替代 showFile） |
 | `OpenBookScreen` | — | — | 无书时的首页；未配置时「打开设置」 |
-| `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉 = DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义，切换时地址与默认模型名一起换、用户自填的保留；模型名是**下拉** = 预设静态候选 ∪ 该主机「拉取列表」结果 ∪ 末项「手动输入…」，当前模型不在候选里时自动落到手动输入并预填；key 输入框留空 = 不改，提示"这家服务已保存：sk-\*\*\*\*1234"按表单里的地址显示；「测试连接」「保存模型设置」）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
+| `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉 = DeepSeek / 豆包 / 智谱 GLM / Kimi / Ollama / 自定义，切换时地址与默认模型名一起换、用户自填的保留；模型名是**下拉** = 预设静态候选 ∪ 该主机「拉取列表」结果 ∪ 末项「手动输入…」，当前模型不在候选里时自动落到手动输入并预填；预设没有静态候选（豆包 / Ollama / 自定义）且该主机存过 key 时，面板打开或切到该预设会**自动拉取一次**，拉过（含失败）不再自动拉；key 输入框留空 = 不改，提示"这家服务已保存：sk-\*\*\*\*1234"按表单里的地址显示；「测试连接」「保存模型设置」）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
 
 ### 6.3 `useSettingsStore`（③）
 ```ts

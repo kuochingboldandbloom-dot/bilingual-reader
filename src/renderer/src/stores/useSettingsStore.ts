@@ -98,9 +98,14 @@ export const useSettingsStore = defineStore('settings', () => {
   /** 某个服务已保存 key 的掩码（按表单里的地址查，切预设立刻变） */
   const keyMask = (baseUrl: string): string => view.value?.keyMasks[hostOf(baseUrl)] ?? ''
   const modelsFor = (baseUrl: string): string[] => modelsByHost.value[hostOf(baseUrl)] ?? []
+  /** 这家服务有没有拉过列表（失败也算，避免自动拉取反复重试） */
+  const modelsTriedByHost = ref<Record<string, boolean>>({})
+  const modelsTried = (baseUrl: string): boolean => !!modelsTriedByHost.value[hostOf(baseUrl)]
 
   /** 从服务的 /models 拉列表；失败只记原因，不影响手动输入 */
   async function listModels(form: ListModelsForm): Promise<void> {
+    const host = hostOf(form.baseUrl)
+    modelsTriedByHost.value = { ...modelsTriedByHost.value, [host]: true }
     modelsState.value = 'loading'
     modelsMessage.value = ''
     try {
@@ -108,7 +113,7 @@ export const useSettingsStore = defineStore('settings', () => {
         baseUrl: form.baseUrl,
         apiKey: form.apiKey?.trim() ?? ''
       })
-      modelsByHost.value = { ...modelsByHost.value, [hostOf(form.baseUrl)]: list }
+      modelsByHost.value = { ...modelsByHost.value, [host]: list }
       modelsState.value = 'done'
       modelsMessage.value = list.length
         ? `已拉取 ${list.length} 个模型`
@@ -156,6 +161,7 @@ export const useSettingsStore = defineStore('settings', () => {
     modelsMessage,
     keyMask,
     modelsFor,
+    modelsTried,
     listModels,
     zoom,
     toggleTheme,

@@ -46,7 +46,8 @@ export const LLM_PRESETS: readonly LlmPreset[] = [
     baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     model: '',
     models: [],
-    modelHint: '方舟需填推理接入点 ID（ep- 开头）或在「开通管理」开通后的 Model ID',
+    modelHint:
+      '方舟没有固定模型表：填好 API Key 后点「拉取列表」从你的账号拉取（未开通的模型会报 ModelNotOpen，需先在方舟控制台「开通管理」开通），或手动输入推理接入点 ID（ep- 开头）',
     keyHint: '在方舟控制台「API Key 管理」创建；与其他服务不通用'
   },
   {

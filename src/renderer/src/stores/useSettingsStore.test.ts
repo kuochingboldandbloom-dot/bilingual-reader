@@ -135,5 +135,9 @@ describe('useSettingsStore', () => {
     expect(s.modelsState).toBe('error')
     expect(s.modelsMessage).toContain('no /models')
     expect(s.modelsFor('https://ark.cn-beijing.volces.com/api/v3')).toEqual([])
+    // 拉过（哪怕失败）就记一笔，面板据此决定要不要自动拉
+    expect(s.modelsTried('https://ark.cn-beijing.volces.com/api/v3')).toBe(true)
+    expect(s.modelsTried('https://api.moonshot.cn/v1')).toBe(true)
+    expect(s.modelsTried('https://api.deepseek.com')).toBe(false)
   })
 })

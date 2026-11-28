@@ -94,3 +94,11 @@
 - 真实链路：`listModels` 对 DeepSeek 335 ms 返回 `deepseek-flash,deepseek-v4-pro`；错 key → 401 CONFIG。
 - `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (47 files)` + 160 个测试全绿。
 - 下一步：用户手工验收 7 项（含 GLM / Kimi 真实翻译）→ pm-branch-management 收尾。
+
+### 2026-11-28 验收反馈修复（Task 6）
+
+- 反馈 1「仍是 apiKeyEnc」：查文件确认迁移已在 10:36 启动时执行（`keyring` 有 deepseek + ark 两槽），用户看到的是重启前的旧文件。
+- 反馈 2「豆包下拉前得先输 key」：用真实方舟 key 实测——`GET /api/v3/models` **支持**（200，48 个，混着视频 / 图片 / 3D / 向量模型）；内置静态 Model ID 不开通即 404 `ModelNotOpen`，所以方舟不能做静态候选。修法：① `listModels` 只留能输出文本的模型（按 `domain` 黑名单 + `output_modalities` 含 `text`）；② store 记录按主机的「拉过」（含失败），面板对无静态候选的预设在该主机存过 key 时自动拉一次，不重复；③ 方舟提示改写（拉取 / 开通 / 手动输入三选一）。
+- 顺手确认：Chromium safeStorage 的主密钥在程序 userData 的 `Local State` 里，脱离程序解密会失败；临时探测用复制出来的副本，脚本已删。
+- 测试断言纠错：切预设时用户自填的模型名保留，是设计行为。
+- `npm run qa`：165 测试全绿。

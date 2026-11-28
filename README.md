@@ -40,7 +40,7 @@ npm install --legacy-peer-deps
 | 预设 | 接口地址 | 模型名 | 说明 |
 |------|---------|--------|------|
 | DeepSeek | `https://api.deepseek.com` | `deepseek-flash`（默认）、`deepseek-v4-pro` | 费用极低，一本 6 万词的小说大约几分钱 |
-| 豆包（火山方舟） | `https://ark.cn-beijing.volces.com/api/v3` | 填控制台的推理接入点 ID（`ep-…`）或开通后的 Model ID | 方舟的模型要先开通，所以是手动输入 |
+| 豆包（火山方舟） | `https://ark.cn-beijing.volces.com/api/v3` | 「拉取列表」从你的账号拉取（填好 key 后自动拉一次），或手动填推理接入点 ID（`ep-…`） | 方舟的模型要先在控制台「开通管理」开通，没开通的选了会报 `ModelNotOpen` |
 | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.3-flash`（默认）、`glm-4.7-flash`、`glm-5.3` | `glm-5.3` 强制开思考，翻译又慢又贵，不建议 |
 | Kimi | `https://api.moonshot.cn/v1` | `kimi-k2.6`（默认）、`kimi-k3`、`kimi-k3.1-pro` | |
 | Ollama | `http://localhost:11434/v1` | 「拉取列表」读本机，或手填如 `qwen3:8b` | key 随便填 |
@@ -94,7 +94,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式启动（热更新） |
 | `npm run qa` | 质量门：类型检查 + 代码风格 + 架构规则 + 单元测试，提交前必跑 |
-| `npm test` | 只跑单元测试（160 个） |
+| `npm test` | 只跑单元测试（165 个） |
 | `npm run build:win` | 打包成 Windows 安装包（尚未验证） |
 
 ## 项目结构
