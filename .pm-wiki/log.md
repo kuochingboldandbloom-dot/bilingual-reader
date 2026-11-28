@@ -61,3 +61,16 @@
 - 待用户手工验收：重开程序（主进程改动需重启）→ 并发进度、切章回来命中缓存、同术语只注一次。
 - 下一步：bet③ 设置页（模型 / 并发 / 字号 / 行距 / 深色 / 色卡、safeStorage、缓存管理）。
 - 2026-11-28 用户手工验收 bet② 通过（重开程序后并发进度、切章缓存命中、同术语去重均正常）。
+
+## 2026-11-28 bet③「设置页」
+
+- 计划 `docs/prototype/bet3-settings/plan.md`（Task 0–7），分支 `feat/bet3-settings`。前置探针确认本机 Electron 44.11.6 / win32 的 safeStorage 可用（DPAPI），验证后删除。
+- 设计决定：密钥落盘 `apiKeyEnc`，启动时自动把明文 `apiKey` 迁移为密文并删明文；加密不可用则明文回退并在设置页提示；渲染层只拿掩码（`decisions/bet3-apikey-enc.md`）。
+- 契约：新增 `settings:get/save/testConnection`、`cache:stats/clear`、`shell:openUserData`，删除 `settings:showFile`；`SettingsView / SettingsPatch / ConnectionTestForm / CacheStats`；`Settings` 加 `reader`。
+- 主进程：`secretStore.ts`（safeStorage 薄封装）、`settingsFile.ts` 重写（loadSettings 每次读盘 + 解密、saveSettings、migrateApiKey）、`connectionTest.ts`（max_tokens 8 最小请求）、`translationCache` 加 `clear/stats`、`ipc/settings.ts` 改依赖注入并接 `nativeTheme.themeSource`。
+- 顺手修正：`thinking: { type: 'disabled' }` 只对 `deepseek.com` 主机发送，其他 OpenAI 兼容服务不再收到未知字段。
+- 渲染层：`shared/appearance.ts`（字号夹取 14–22、行距三档、主题解析）、`shared/settingsForm.ts`（预设 / 校验 / 掩码 / formatBytes）、`useSettingsStore`、`SettingsPanel`（右侧抽屉：模型 / 阅读 / 数据三组）、`Toolbar` 加 A−/A+ · ☾ · 设置、`tokens.css` 三套色卡 × 浅深。
+- 与计划的偏差：① eslint `no-unused-vars` 不认 `_` 前缀解构丢弃，settingsFile 改为显式 `publicOf`；② 缓存 `stats()` 的 `bytes` 是文件实际字节数（空文件 26 字节而非 2）；③ 新写的 `.sp-mask` 遮罩色一开始硬编码 rgba，为守住「色值只在 tokens.css」加 `--scrim` 变量；④ StatusBar 去掉 `settingsPath` prop，按钮改为「去设置」打开设置页；⑤ store / 组件测试需 `// @vitest-environment jsdom`。
+- 执行中的坑（已修）：Edit 两次误删 import 行；git CRLF 规范化后 Write 报"modified since read"需重读。
+- `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (46 files)` + 136 个测试全绿。
+- 下一步：用户手工验收（主进程改动需重开程序）→ pm-branch-management 收尾 → 推送。

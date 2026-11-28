@@ -36,36 +36,48 @@ bilingual-reader/
   package.json / electron.vite.config.ts / tsconfig.*.json / vitest.config.ts
   src/
     main/
-      index.ts                      app 生命周期、createWindow（1200×800，min 900×600）、register*Handlers()
+      index.ts                      app 生命周期、createWindow（1200×800，min 900×600）、register*Handlers()；③ 接线 safeStorage / nativeTheme / migrateApiKey
       ipc/book.ts                   dialog:open → 解析 → 返回 BookMeta；book:getChapter
-      ipc/translate.ts              translate:paragraph
-      ipc/settings.ts               settings:status（只回 configured/model，不回 key）
+      ipc/translate.ts              translate:paragraph（bet② 起带缓存）
+      ipc/translate.ts / ipc/settings.ts / ipc/wrap.ts   handler 一律用 wrap() 包成 Result
+      ipc/settings.ts               ③ settings:status/get/save/testConnection、cache:stats/clear、shell:openUserData
       services/bookService.ts       读文件 → decodeBuffer → parsePlainText → 内存 Map<bookId, Book>
-      services/llmClient.ts         OpenAI 兼容请求、重试、错误分类（fetch 可注入）
-      services/settingsFile.ts      读 userData/settings.json，合并默认值
+      services/llmClient.ts         OpenAI 兼容请求、重试、错误分类（fetch 可注入）；thinking 仅对 deepseek.com 发
+      services/connectionTest.ts    ③ 测试连接：max_tokens 8 最小请求
+      services/settingsFile.ts      读 userData/settings.json，合并默认值；③ saveSettings / migrateApiKey
+      services/secretStore.ts       ③ safeStorage 薄封装，不可用时 available=false
+      services/translationCache.ts  ② 译文缓存（延迟落盘）；③ clear / stats
     preload/index.ts (+ index.d.ts) contextBridge 暴露 window.api
     shared/
-      types.ts                      Book / ChapterMeta / Chapter / Paragraph / Translation / Note / Settings / AppError
+      types.ts                      Book / ChapterMeta / Chapter / Paragraph / Translation / Note / Settings / SettingsView / SettingsPatch / AppError
       ipc-contract.ts               IPC 通道常量 + 请求/响应类型 + AppApi
+      appearance.ts                 ③ 字号夹取、行距表、主题解析、色卡/主题/行距清单（纯函数）
+      settingsForm.ts               ③ LLM_PRESETS、presetIdOf、sanitizeLlm/sanitizeReader、maskKey、formatBytes
       core/text.ts                  stripBom / normalizeNewlines
       core/encoding.ts              decodeBuffer（UTF-8 严格 → GB18030 回退）
       core/parsePlainText.ts        TXT/MD → Chapter[]
       core/splitLong.ts             > 700 字按句切分（无丢失）
       core/parseTranslation.ts      模型输出 → { translation, notes }，含兜底
-      prompts/index.ts              SYSTEM_PROMPT（v2 定稿）、buildUserPrompt、PROMPT_VERSION
+      core/concurrency.ts ②         clampConcurrency；core/notes.ts ② filterNewNotes
+      prompts/index.ts              SYSTEM_PROMPT（v3 定稿）、buildUserPrompt、PROMPT_VERSION
     renderer/src/
-      main.ts / App.vue             应用壳：空状态 / 阅读页
+      main.ts / App.vue             应用壳：空状态 / 阅读页 / 设置抽屉（③）
       api/guard.ts                  统一错误包装：IpcError → AppError
-      api/book.ts / translate.ts / settings.ts   window.api 薄封装（唯一允许出现 window.api 的目录）
+      api/index.ts                  window.api 薄封装（唯一允许出现 window.api 的目录）：bookApi / translateApi / settingsApi / cacheApi / shellApi
       stores/useReaderStore.ts      当前书 / 章节 / 段落译文状态 / 翻译队列
-      styles/tokens.css             字体、尺寸、色卡变量（唯一允许出现色值的文件）
+      stores/useSettingsStore.ts    ③ 设置视图、保存、测试、缓存统计、外观动作
+      styles/tokens.css             字体、尺寸、三套色卡 × 浅深变量（唯一允许出现色值的文件）
       styles/base.css               reset 与全局排版
       features/reader/
+        OpenBookScreen.vue          无书首页
         ReaderView.vue              阅读页：工具栏 + 段落对列表 + 状态栏
         ParagraphPair.vue           一行：左原文 / 右 TranslationBlock
         TranslationBlock.vue        译文四态 + 注释列表
-        SkeletonLines.vue           骨架屏
-        Toolbar.vue / StatusBar.vue / ErrorBanner.vue
+        SkeletonLines.vue（components/）、ChapterList.vue、InfoBanner.vue
+        Toolbar.vue / StatusBar.vue
+      features/settings/
+        SettingsPanel.vue           ③ 设置抽屉
+        appearance.ts               ③ applyAppearance：写 <html data-palette/data-theme> 与字号/行距变量
 ```
 
 **依赖方向（硬约束，`npm run lint:arch` 检查）：**
@@ -89,12 +101,23 @@ export interface Book extends BookMeta { filePath: string; chapterBodies: Paragr
 export interface Chapter { index: number; title: string; paragraphs: Paragraph[] }
 
 export interface LlmSettings { baseUrl: string; model: string; apiKey: string; temperature: number; timeoutMs: number; concurrency: number }
-export interface Settings { llm: LlmSettings }
+export interface Settings { llm: LlmSettings; reader: ReaderSettings; lastDir: string }
 export const DEFAULT_SETTINGS: Settings = {
-  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '', temperature: 0.3, timeoutMs: 30000, concurrency: 4 }
+  llm: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: '', temperature: 0.3, timeoutMs: 30000, concurrency: 4 },
+  reader: DEFAULT_READER,            // ③ { fontSize: 17, lineSpacing: 'normal', theme: 'system', palette: 'paper' }
+  lastDir: ''
 }
-/** 给渲染进程看的配置状态：永远不含 apiKey */
-export interface SettingsStatus { configured: boolean; model: string; settingsPath: string }
+/** 给渲染进程看的状态：永远不含 apiKey */
+export interface SettingsStatus { configured: boolean; model: string; concurrency: number; settingsPath: string }
+/** ③ 设置页可见的配置：密钥只给掩码 */
+export interface SettingsView {
+  llm: Omit<LlmSettings, 'apiKey'>; hasApiKey: boolean; apiKeyMasked: string   // 'sk-****1234'
+  reader: ReaderSettings; settingsPath: string; secureStorage: boolean           // false = 本机不支持系统加密，密钥明文落盘
+}
+export interface SettingsPatch { llm?: Partial<Omit<LlmSettings, 'apiKey'>>; apiKey?: string; reader?: Partial<ReaderSettings> }  // apiKey 省略/空 = 不改
+export interface ConnectionTestForm { baseUrl: string; model: string; temperature: number; timeoutMs: number; apiKey?: string }  // apiKey 省略 = 用已保存的
+export interface ConnectionTestResult { model: string; ms: number }
+export interface CacheStats { count: number; bytes: number }
 
 export type ErrorCode = 'FILE_NOT_FOUND' | 'FILE_EMPTY' | 'FILE_UNREADABLE' | 'CONFIG' | 'NETWORK' | 'RATE_LIMIT' | 'SERVER' | 'BAD_OUTPUT'
 export interface AppError { code: ErrorCode; message: string; retryable: boolean; status?: number }
@@ -107,8 +130,13 @@ export interface AppError { code: ErrorCode; message: string; retryable: boolean
 | `dialog:openBook` | — | `BookMeta \| null`（用户取消返回 null） | 主进程弹对话框（过滤器 txt/md），解析并缓存到内存 |
 | `book:getChapter` | `{ bookId, chapterIndex }` | `Chapter` | 越界 → `AppError{code:'FILE_UNREADABLE'}` |
 | `translate:paragraph` | `TranslateRequest` | `TranslateResult`（= `Translation & { cached: boolean }`） | 主进程查设置 → 查缓存 → 命中返回（`cached: true`）/ 未命中调 LLM 并写缓存；错误抛 `AppError`（bet②） |
-| `settings:status` | — | `SettingsStatus`（bet② 起含 `concurrency`） | bet③ 扩展为 get/set |
-| `settings:showFile` | — | `void` | 在资源管理器中显示 settings.json（bet① 的"去设置"） |
+| `settings:status` | — | `SettingsStatus` | 阅读页用：configured / model / concurrency / settingsPath |
+| `settings:get` ③ | — | `SettingsView` | 设置页打开时取：公开配置 + 密钥掩码 |
+| `settings:save` ③ | `SettingsPatch` | `SettingsView` | 校验（`CONFIG`）→ 落盘 → 密钥经 safeStorage 加密 → 返回新视图；主题变化时同步 `nativeTheme.themeSource` |
+| `settings:testConnection` ③ | `ConnectionTestForm` | `ConnectionTestResult` | 用表单值（key 留空用已存）发 `max_tokens 8` 最小请求，返回模型名与耗时 |
+| `cache:stats` ③ | — | `CacheStats` | 先 flush 再读文件大小：条数 + 字节 |
+| `cache:clear` ③ | — | `void` | 清空内存与 `translations.json` |
+| `shell:openUserData` ③ | — | `void` | 在资源管理器中打开 `%APPDATA%\bilingual-reader` |
 
 ```ts
 export const IPC = {
@@ -116,7 +144,12 @@ export const IPC = {
   BOOK_GET_CHAPTER: 'book:getChapter',
   TRANSLATE_PARAGRAPH: 'translate:paragraph',
   SETTINGS_STATUS: 'settings:status',
-  SETTINGS_SHOW_FILE: 'settings:showFile'
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SAVE: 'settings:save',
+  SETTINGS_TEST: 'settings:testConnection',
+  CACHE_STATS: 'cache:stats',
+  CACHE_CLEAR: 'cache:clear',
+  SHELL_OPEN_USERDATA: 'shell:openUserData'
 } as const
 
 export interface TranslateRequest {
@@ -134,8 +167,15 @@ export interface AppApi {
     open: () => Promise<Result<BookMeta | null>>
     getChapter: (req: { bookId: string; chapterIndex: number }) => Promise<Result<Chapter>>
   }
-  translate: { paragraph: (req: TranslateRequest) => Promise<Result<Translation>> }
-  settings: { status: () => Promise<Result<SettingsStatus>>; showFile: () => Promise<Result<void>> }
+  translate: { paragraph: (req: TranslateRequest) => Promise<Result<TranslateResult>> }
+  settings: {
+    status: () => Promise<Result<SettingsStatus>>
+    get: () => Promise<Result<SettingsView>>                               // ③
+    save: (patch: SettingsPatch) => Promise<Result<SettingsView>>          // ③
+    test: (form: ConnectionTestForm) => Promise<Result<ConnectionTestResult>>  // ③
+  }
+  cache: { stats: () => Promise<Result<CacheStats>>; clear: () => Promise<Result<void>> }        // ③
+  shell: { openUserData: () => Promise<Result<void>> }                     // ③（替代已删除的 settings:showFile）
 }
 ```
 
@@ -147,7 +187,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }
 
 主进程用 `wrap(fn)` 包住业务函数把异常转成 `AppError`；渲染层 `api/` 用 `unwrap(result)` 把 `ok:false` 再抛成 `AppError`，store 只 catch 一种形状。`AppError.retryable` 由 `shared/errors.ts` 的 `appError(code, message, status?)` 按错误码推导（`RATE_LIMIT / SERVER / NETWORK` 可重试，其余不可重试）。
 
-**安全约束**：`apiKey` 只存在于主进程；任何 IPC 出参不得包含它。
+**安全约束**：`apiKey` 明文只存在于主进程内存；落盘为 `apiKeyEnc`（safeStorage 加密后的 base64）；任何 IPC 出参不得包含它，入参只在 `settings:save / testConnection` 里出现（用户刚输入的新值）。
 
 ## 4. 核心纯函数（`src/shared/core`）
 
@@ -172,7 +212,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }
 依次尝试：直接 `JSON.parse` → 剥 ```` ``` ```` 围栏 → 抽取第一个 `{…}`。都失败则 `{ translation: raw.trim(), notes: [], strict: false }`。notes 只保留同时有 `term` 与 `note` 的项，最多 2 条。
 
 ### 4.5 提示词（`src/shared/prompts/index.ts`）
-`PROMPT_VERSION = 2`，`SYSTEM_PROMPT` 为 `spikes/lib/llm.mjs` 的 `PROMPTS.v2` 原文。
+`PROMPT_VERSION = 3`（bet① 验收时加了「term ≤ 6 词」约束后升版），`SYSTEM_PROMPT` 基于 `spikes/lib/llm.mjs` 的 `PROMPTS.v2`。改提示词必须升版本，缓存钥匙含版本号。
 `buildUserPrompt(req)`：
 ```
 书名：{bookTitle}
@@ -182,16 +222,18 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }
 待译段落：
 {text}
 ```
-LLM 请求体固定：`response_format: { type: 'json_object' }`、`thinking: { type: 'disabled' }`、`max_tokens: 2000`、`temperature` 取设置。`thinking` 字段仅 DeepSeek 识别，其他 OpenAI 兼容服务通常忽略未知字段；若某服务拒绝，bet③ "测试连接"时处理（设计文档 §18）。
+LLM 请求体固定：`response_format: { type: 'json_object' }`、`max_tokens: 2000`、`temperature` 取设置；`thinking: { type: 'disabled' }` **只对主机名为 `deepseek.com`（含子域）的接口发送**（bet③ 修正，其他服务不再收到未知字段）。
 
 ## 5. 主进程服务（`src/main/services`）
 
 ### 5.1 `settingsFile.ts`
 ```ts
-export function loadSettings(userDataPath: string): Settings          // 读 settings.json，缺字段用默认值补齐
-export function ensureSettingsFile(userDataPath: string): string       // 文件不存在则写入默认模板（apiKey: ''），返回路径
+export function loadSettings(userDataPath: string, secrets?: SecretStore): Settings          // 每次读盘 + 解密 apiKeyEnc
+export function saveSettings(userDataPath: string, patch: SettingsPatch, secrets?: SecretStore): Settings   // 校验失败抛 CONFIG
+export function migrateApiKey(userDataPath: string, secrets: SecretStore): void   // ③ 启动时把明文 apiKey 转成 apiKeyEnc 并删除明文
+export function settingsPath(userDataPath: string): string
 ```
-文件位置 `%APPDATA%/bilingual-reader/settings.json`。bet① 由用户手工编辑此文件填 key；启动时若 `apiKey` 为空，渲染进程显示「尚未配置模型」并在状态栏给出文件路径。
+文件位置 `%APPDATA%/bilingual-reader/settings.json`。落盘形状 `{ llm: {…, apiKeyEnc}, reader, lastDir }`；`secrets` 为空或加密不可用时退回明文 `apiKey`。渲染层每次要用设置都重新 `loadSettings`（设置页保存后无需重启）。
 
 ### 5.2 `llmClient.ts`
 ```ts
@@ -218,11 +260,27 @@ Electron 的 `dialog` 由 `main/ipc` 注入（`pickFile`），服务本身不 im
 ### 5.4 `translationCache.ts`（bet②）
 ```ts
 export interface CacheEntry { translation: string; notes: Note[]; model: string; promptVersion: number }
-export interface TranslationCache { get(key): CacheEntry | undefined; set(key, entry): void; flush(): void; stats(): { count } }
+export interface TranslationCache { get(key): CacheEntry | undefined; set(key, entry): void; flush(): void; clear(): void; stats(): CacheStats }
 export function cacheKey(req: PromptInput, model: string): string   // sha256(PROMPT_VERSION + '\n' + model + '\n' + buildUserPrompt(req))
 export function createTranslationCache(filePath: string): TranslationCache
 ```
-文件 `userData/cache/translations.json`，形状 `{ version: 1, entries: Record<key, CacheEntry> }`。内存为主，`set` 后 300 ms 合并落盘，`app.on('will-quit')` 时 `flush()`。文件缺失 / 损坏 / 条目形状不对一律按未命中处理，不抛错。缓存里存模型返回的**原始注释**，去重不写回。缓存管理 UI（FR-26）归 bet③。
+文件 `userData/cache/translations.json`，形状 `{ version: 1, entries: Record<key, CacheEntry> }`。内存为主，`set` 后 300 ms 合并落盘，`app.on('will-quit')` 时 `flush()`。文件缺失 / 损坏 / 条目形状不对一律按未命中处理，不抛错。缓存里存模型返回的**原始注释**，去重不写回。`clear / stats`（③）供设置页的缓存管理使用（FR-26）。
+
+### 5.5 `secretStore.ts`（③）
+```ts
+export interface SecretStore { available: boolean; set(v: string): string /* base64 */; get(enc: string): string }
+export function createSecretStore(safeStorage: Electron.SafeStorage): SecretStore
+```
+`safeStorage.isEncryptionAvailable()` 为 false 时 `available=false`，settingsFile 据此走明文回退并在 `SettingsView.secureStorage` 里告知渲染层。
+
+### 5.6 `connectionTest.ts`（③）
+```ts
+export async function testConnection(form: ConnectionTestForm, savedKey: string, deps?: LlmDeps): Promise<ConnectionTestResult>
+```
+复用 `llmClient.chatContent` 发 `max_tokens: 8` 的最小 chat 请求，不解析 JSON；返回实际模型名与耗时。错误走同一套错误码（401 → `CONFIG` 等）。
+
+### 5.7 `main/ipc/settings.ts`（③）
+`registerSettingsHandlers(deps: { userDataPath, secrets, cache, onThemeChange })`：`status / get / save / test`、`cache:stats / clear`、`shell:openUserData`。`save` 校验通过后写盘，再调 `onThemeChange(settings.reader.theme)` 同步 `nativeTheme.themeSource`（`system | dark | light`）。
 
 ## 6. 渲染层
 
@@ -251,12 +309,26 @@ actions:
 | `ParagraphPair` | `original: string; translation?: Translation; state: ParaState; errorMessage?: string` | `retry` | `display:flex`，两栏各 `flex: 1 1 50%; min-width: 0`，行高取较高者 |
 | `TranslationBlock` | 同上（去掉 original） | `retry` | idle：无内容；loading：骨架 2 行；error：红字 + 「重试」按钮；ready：译文 + 可选注释列表 |
 | `SkeletonLines` | `lines?: number` | — | 流光动画 1.4s |
-| `Toolbar` | `book: BookMeta; chapterTitle: string; canPrev/canNext: boolean` | `prev/next/open` | `-webkit-app-region: drag` 只在外壳；按钮 `no-drag` |
-| `StatusBar` | `done/total/cached: number; model: string; finished: boolean` | — | 「已译 n / m 段 · 模型」 |
-| `InfoBanner` | `message: string; actionLabel?: string; kind?: 'error' \| 'info'` | `action` | 错误横幅与提示共用一个组件；bet① 的「去设置」= 调 `settings.showFile` 在资源管理器中显示 settings.json |
+| `Toolbar` | `bookTitle, chapterTitle; chapterIndex/chapterCount; canPrev/canNext; tocOpen; fontSize; dark` | `prev/next/open/toggleToc/zoomIn/zoomOut/toggleTheme/openSettings` | `-webkit-app-region: drag` 只在外壳；按钮 `no-drag`；③ 加 A−/A+ · ☾/☀ · 「设置」 |
+| `StatusBar` | `done/total/cached: number; model: string; busy; configured` | `openSettings` | 「已译 n / m 段 · 缓存 k · 模型」；未配置时「去设置」→ 打开设置页 |
+| `InfoBanner` | `message: string; actionLabel?: string; kind?: 'error' \| 'info'` | `action` | 错误横幅与提示共用一个组件；CONFIG 错误的「打开设置」= 打开设置页（③，替代 showFile） |
+| `OpenBookScreen` | — | — | 无书时的首页；未配置时「打开设置」 |
+| `SettingsPanel` ③ | — | `close` | 右侧抽屉（440px，Esc / 点遮罩关闭）。三组：**模型**（预设下拉只改 baseUrl + 表单 + 「测试连接」+「保存模型设置」；key 输入框留空 = 不改，旁边只显示掩码 `sk-****1234`）、**阅读**（A−/A+ · 行距三档 · 主题三档 · 色卡三套，点即生效）、**数据**（缓存条数 / 大小、两步确认清空、打开数据文件夹、配置文件路径）。保存失败不关闭，显示 `settings.error` |
 
-### 6.3 样式
-- `tokens.css`：字体 / 尺寸变量 + `[data-palette="paper"]` 浅深两版 13 个角色变量（值取自 `docs/mockups/reader-v1.html` 第 21–37 行）。
+### 6.3 `useSettingsStore`（③）
+```ts
+state: { open: boolean; view: SettingsView | null; cache: CacheStats | null; saving; error: string
+         testState: 'idle' | 'running' | 'ok' | 'error'; testMessage: string }
+getters: configured / reader / isDark
+actions:
+  load()                 // settingsApi.get() + loadCache()
+  save(patch)            // settingsApi.save → 更新 view → applyAppearance(view.reader) → useReaderStore().loadSettings()
+  test(form) / clearCache() / zoom(delta) / toggleTheme() / setTheme(mode)
+```
+外观落地（`features/settings/appearance.ts`）：在 `<html>` 上写 `data-palette` / `data-theme`，并设置 `--font-size-body` / `--line-height-body`；`theme='system'` 时渲染层用 `matchMedia('(prefers-color-scheme: dark)')` 解析实际明暗并监听变化。
+
+### 6.4 样式
+- `tokens.css`：字体 / 尺寸变量 + 三套色卡 `[data-palette="paper"（纸上书房） | "indigo"（青黛） | "pine"（松烟）]` × `[data-theme="light" | "dark"]` 的角色变量（值取自 `docs/mockups/reader-v1.html`、`palettes.html`）。
 - `base.css`：`reset`、正文 17px/1.75 衬线、界面 13px 无衬线、`:focus-visible` 2px accent 外框。
 - 组件内只允许 `var(--xxx)`，出现 `#rrggbb` 即 lint 失败（自定义 Grep 检查，列入 `npm run lint:arch`）。
 
@@ -266,7 +338,7 @@ actions:
 |------|--------|--------|
 | 文件不存在 / 不可读 | `FILE_NOT_FOUND` / `FILE_UNREADABLE` | 顶部 Toast 3 秒（bet① 用 ErrorBanner 复用） |
 | 解析后 0 段 | `FILE_EMPTY` | 同上 |
-| 未配置 apiKey | `settings.status.configured=false` | 不发请求；每段译文区显示「尚未配置模型 · 去设置」；状态栏显示 settings.json 路径 |
+| 未配置 apiKey | `settings.status.configured=false` | 不发请求；每段译文区显示「尚未配置模型 · 去设置」；状态栏「去设置」打开设置页（③） |
 | 401/404 | `CONFIG` | banner + 停队列 |
 | 429/5xx/超时 | 重试 2 次后抛 `RATE_LIMIT/SERVER/NETWORK` | 该段 error 态 + 重试按钮 |
 | 非 JSON 输出 | `parseTranslation` 兜底为整段译文 | 正常显示 |
