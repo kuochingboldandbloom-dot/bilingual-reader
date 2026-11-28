@@ -14,6 +14,7 @@ const emit = defineEmits<{
   prev: []
   next: []
   open: []
+  backToShelf: []
   toggleToc: []
   zoomIn: []
   zoomOut: []
@@ -24,8 +25,9 @@ const emit = defineEmits<{
 
 <template>
   <header class="toolbar">
-    <button type="button" class="tb-btn" title="打开其他书籍" @click="emit('open')">
-      打开书籍
+    <button type="button" class="tb-btn" title="回到书架" @click="emit('backToShelf')">书架</button>
+    <button type="button" class="tb-btn" title="导入一本书到书库" @click="emit('open')">
+      导入书籍
     </button>
     <div class="tb-book" :title="bookTitle">{{ bookTitle }}</div>
     <div class="tb-view">

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReaderStore } from '@renderer/stores/useReaderStore'
 import { useSettingsStore } from '@renderer/stores/useSettingsStore'
+import { topVisible } from '@shared/core/readingPosition'
 import Toolbar from './Toolbar.vue'
 import StatusBar from './StatusBar.vue'
 import InfoBanner from './InfoBanner.vue'
@@ -20,6 +21,39 @@ function onKey(e: KeyboardEvent): void {
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => window.removeEventListener('keydown', onKey))
+
+// 当前段落：滚动时取"顶部第一个还没完全滚出视口的段"，交给 store 记进度
+const content = ref<HTMLElement | null>(null)
+let raf = 0
+function onScroll(): void {
+  if (raf) return
+  raf = requestAnimationFrame(() => {
+    raf = 0
+    const el = content.value
+    if (!el) return
+    const top = el.getBoundingClientRect().top
+    const pairs = el.querySelectorAll<HTMLElement>('[data-para]')
+    const edges = Array.from(pairs, (p) => p.getBoundingClientRect().bottom - top)
+    store.setCurrentParagraph(Number(pairs[topVisible(edges)]?.dataset.para ?? 0))
+  })
+}
+// 恢复位置 / 切章：章节渲染出来后把目标段滚到视口顶部
+watch(
+  () => store.scrollTarget,
+  async (target) => {
+    if (!target) return
+    await nextTick()
+    content.value
+      ?.querySelector(`[data-para="${target.para}"]`)
+      ?.scrollIntoView({ block: 'start' })
+    store.clearScrollTarget()
+  }
+)
+onMounted(() => content.value?.addEventListener('scroll', onScroll))
+onUnmounted(() => {
+  content.value?.removeEventListener('scroll', onScroll)
+  cancelAnimationFrame(raf)
+})
 
 // 换书后目录收起；当前章节变化时把目录滚到对应项
 watch(
@@ -58,6 +92,7 @@ function describe(e: AppError | null): string {
       @prev="store.prev()"
       @next="store.next()"
       @open="store.importBook()"
+      @back-to-shelf="store.backToShelf()"
       @toggle-toc="tocOpen = !tocOpen"
       @zoom-in="settings.zoom(1)"
       @zoom-out="settings.zoom(-1)"
@@ -83,10 +118,12 @@ function describe(e: AppError | null): string {
       @action="settings.open = true"
     />
     <InfoBanner v-else-if="store.notice" :message="describe(store.notice)" kind="info" />
-    <main class="content">
+    <InfoBanner v-else-if="store.hint" :message="store.hint" kind="info" />
+    <main ref="content" class="content">
       <ParagraphPair
         v-for="p in store.chapter?.paragraphs ?? []"
         :key="p.index"
+        :data-para="p.index"
         :original="p.text"
         :translation="store.visible[p.index]"
         :state="store.states[p.index] ?? 'idle'"
