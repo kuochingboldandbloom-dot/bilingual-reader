@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import {
   DEFAULT_READER,
   DEFAULT_SETTINGS,
+  type LlmSettings,
   type ReaderSettings,
   type Settings,
   type SettingsPatch
@@ -30,6 +31,15 @@ function writeRaw(userDataPath: string, raw: Raw): void {
 
 const llmOf = (raw: Raw): Record<string, unknown> =>
   (raw.llm as Record<string, unknown>) ?? {}
+
+/** 只取公开字段，密钥永远不从这里出来 */
+const publicOf = ({ baseUrl, model, temperature, timeoutMs, concurrency }: LlmSettings): LlmPublic => ({
+  baseUrl,
+  model,
+  temperature,
+  timeoutMs,
+  concurrency
+})
 
 /** 文件不存在则写入默认模板（apiKey 留空）；返回文件路径 */
 export function ensureSettingsFile(userDataPath: string): string {
@@ -68,13 +78,10 @@ function readApiKey(raw: Raw, secrets?: SecretStore): string {
 /** 读 settings.json，缺字段用默认值补齐；损坏返回默认值 */
 export function loadSettings(userDataPath: string, secrets?: SecretStore): Settings {
   const raw = readRaw(userDataPath)
-  const { apiKey: _plain, apiKeyEnc: _enc, ...publicFields } = llmOf(raw) as LlmPublic & {
-    apiKey?: string
-    apiKeyEnc?: string
-  }
+  const merged: LlmSettings = { ...DEFAULT_SETTINGS.llm, ...(llmOf(raw) as Partial<LlmSettings>) }
   let llm: LlmPublic
   try {
-    llm = sanitizeLlm(publicFields as Partial<LlmPublic>, DEFAULT_SETTINGS.llm)
+    llm = sanitizeLlm(publicOf(merged), DEFAULT_SETTINGS.llm)
   } catch {
     llm = { ...DEFAULT_SETTINGS.llm }
   }
@@ -93,7 +100,7 @@ export function saveSettings(
 ): Settings {
   const raw = readRaw(userDataPath)
   const current = loadSettings(userDataPath, secrets)
-  const { apiKey: _key, ...currentPublic } = current.llm
+  const currentPublic = publicOf(current.llm)
   const llm = sanitizeLlm({ ...currentPublic, ...(patch.llm ?? {}) }, currentPublic)
   const reader = sanitizeReader({ ...current.reader, ...(patch.reader ?? {}) }, current.reader)
   const nextLlm: Record<string, unknown> = { ...llmOf(raw), ...llm }

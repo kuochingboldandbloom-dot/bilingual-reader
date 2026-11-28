@@ -13,7 +13,16 @@ const api: AppApi = {
   },
   settings: {
     status: () => ipcRenderer.invoke(IPC.SETTINGS_STATUS),
-    showFile: () => ipcRenderer.invoke(IPC.SETTINGS_SHOW_FILE)
+    get: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
+    save: (patch) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, patch),
+    test: (form) => ipcRenderer.invoke(IPC.SETTINGS_TEST, form)
+  },
+  cache: {
+    stats: () => ipcRenderer.invoke(IPC.CACHE_STATS),
+    clear: () => ipcRenderer.invoke(IPC.CACHE_CLEAR)
+  },
+  shell: {
+    openUserData: () => ipcRenderer.invoke(IPC.SHELL_OPEN_USERDATA)
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { createSecretStore } from './secretStore'
+import { createSecretStore, type SafeStorageLike } from './secretStore'
 
-const fake = (available = true) => ({
+const fake = (available = true): SafeStorageLike => ({
   isEncryptionAvailable: () => available,
   encryptString: (s: string) => new TextEncoder().encode('enc:' + s),
   decryptString: (b: Uint8Array) => new TextDecoder().decode(b).replace(/^enc:/, '')

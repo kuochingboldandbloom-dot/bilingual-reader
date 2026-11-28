@@ -1,4 +1,4 @@
-import { app, shell, dialog, BrowserWindow } from 'electron'
+import { app, shell, dialog, BrowserWindow, nativeTheme, safeStorage } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -7,12 +7,14 @@ import {
   ensureSettingsFile,
   lastDirOf,
   loadSettings,
+  migrateApiKey,
   rememberLastDir
 } from './services/settingsFile'
+import { createSecretStore } from './services/secretStore'
+import { createTranslationCache } from './services/translationCache'
 import { registerBookHandlers } from './ipc/book'
 import { registerSettingsHandlers } from './ipc/settings'
 import { registerTranslateHandlers } from './ipc/translate'
-import { createTranslationCache } from './services/translationCache'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -54,8 +56,19 @@ app.whenReady().then(() => {
   })
 
   const userData = app.getPath('userData')
+  const secrets = createSecretStore(safeStorage)
   ensureSettingsFile(userData)
-  registerSettingsHandlers(userData)
+  migrateApiKey(userData, secrets)
+  const cache = createTranslationCache(join(userData, 'cache', 'translations.json'))
+  nativeTheme.themeSource = loadSettings(userData, secrets).reader.theme
+  registerSettingsHandlers({
+    userDataPath: userData,
+    secrets,
+    cache,
+    onThemeChange: (theme) => {
+      nativeTheme.themeSource = theme
+    }
+  })
 
   const books = createBookService({
     pickFile: async () => {
@@ -63,7 +76,7 @@ app.whenReady().then(() => {
       if (!win) return undefined
       const picked = await dialog.showOpenDialog(win, {
         title: '打开书籍',
-        defaultPath: lastDirOf(loadSettings(userData)),
+        defaultPath: lastDirOf(loadSettings(userData, secrets)),
         properties: ['openFile'],
         filters: [{ name: '书籍', extensions: ['txt', 'md'] }]
       })
@@ -73,8 +86,7 @@ app.whenReady().then(() => {
     }
   })
   registerBookHandlers(books)
-  const cache = createTranslationCache(join(userData, 'cache', 'translations.json'))
-  registerTranslateHandlers(() => loadSettings(userData).llm, cache)
+  registerTranslateHandlers(() => loadSettings(userData, secrets).llm, cache)
   app.on('will-quit', () => cache.flush())
 
   createWindow()
