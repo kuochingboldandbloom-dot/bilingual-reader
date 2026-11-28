@@ -79,7 +79,8 @@ export const useReaderStore = defineStore('reader', () => {
     if (!meta) return
     if (meta.id !== book.value?.id) allTranslations.value = {}
     book.value = meta
-    await loadChapter(0)
+    // EPUB 的第 0 章可能是版权页 / 献词合成的前言，打开书直接进第一个正文章
+    await loadChapter(meta.chapters.find((c) => c.kind !== 'front')?.index ?? 0)
   }
 
   async function loadChapter(i: number): Promise<void> {

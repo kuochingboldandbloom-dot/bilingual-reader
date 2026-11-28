@@ -20,10 +20,10 @@ const emit = defineEmits<{ select: [index: number]; close: [] }>()
         <button
           type="button"
           class="toc-item"
-          :class="{ active: c.index === current }"
+          :class="{ active: c.index === current, front: c.kind === 'front' }"
           @click="emit('select', c.index)"
         >
-          <span class="toc-no">{{ c.index + 1 }}</span>
+          <span class="toc-no">{{ c.kind === 'front' ? '' : c.index + 1 }}</span>
           <span class="toc-title">{{ c.title }}</span>
           <span class="toc-count">{{ c.paragraphCount }} 段</span>
         </button>
@@ -99,6 +99,17 @@ const emit = defineEmits<{ select: [index: number]; close: [] }>()
   font-variant-numeric: tabular-nums;
 }
 .toc-item.active .toc-no {
+  color: var(--accent);
+}
+/* EPUB 前言（版权页、献词等）：不编号，弱化显示 */
+.toc-item.front .toc-title {
+  color: var(--text-3);
+  font-style: italic;
+}
+.toc-item.front.active {
+  background: var(--accent-soft);
+}
+.toc-item.front.active .toc-title {
   color: var(--accent);
 }
 .toc-title {

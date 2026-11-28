@@ -10,7 +10,7 @@ const settings = useSettingsStore()
 <template>
   <div class="open">
     <h1>双语对照阅读器</h1>
-    <p>打开一本 .txt 或 .md 书籍：左侧英文原文，右侧中文译文与语境注释。</p>
+    <p>打开一本 .txt / .md / .epub 书籍：左侧英文原文，右侧中文译文与语境注释。</p>
     <button type="button" class="open-btn" @click="store.openBook()">打开书籍</button>
     <InfoBanner v-if="store.notice" :message="store.notice.message" />
     <p v-if="store.settings && !store.settings.configured" class="hint">

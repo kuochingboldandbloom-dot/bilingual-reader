@@ -56,6 +56,31 @@ describe('useReaderStore', () => {
     vi.mocked(translateApi.paragraph).mockImplementation(okTranslate)
   })
 
+  it('打开带前言的 EPUB：初始章是第一个正文章，不进前言', async () => {
+    vi.mocked(bookApi.open).mockResolvedValue({
+      ...meta,
+      format: 'epub',
+      chapterCount: 3,
+      chapters: [
+        { index: 0, title: '前言', paragraphCount: 2, kind: 'front' },
+        { index: 1, title: 'Ch1', paragraphCount: 3 },
+        { index: 2, title: 'Ch2', paragraphCount: 1 }
+      ]
+    })
+    vi.mocked(bookApi.getChapter).mockImplementation(async (req) =>
+      req.chapterIndex === 1 ? ch1 : { ...ch2, index: req.chapterIndex, title: '前言' }
+    )
+    const s = useReaderStore()
+    await s.openBook()
+    expect(s.chapterIndex).toBe(1)
+    expect(s.chapter?.title).toBe('Ch1')
+    expect(bookApi.getChapter).toHaveBeenCalledTimes(1)
+    expect(bookApi.getChapter).toHaveBeenCalledWith({ bookId: 'b1', chapterIndex: 1 })
+    // 前言仍可从目录栏进入
+    s.goTo(0)
+    await vi.waitFor(() => expect(s.chapterIndex).toBe(0))
+  })
+
   it('openBook：加载设置、打开书、从第 0 段顺序翻译全部段落', async () => {
     const s = useReaderStore()
     await s.openBook()
