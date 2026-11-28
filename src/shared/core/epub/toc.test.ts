@@ -3,7 +3,7 @@ import { unzip } from './zip'
 import { parseNcx, parseNav } from './toc'
 import { buildEpub, nav, ncx } from './buildEpubForTest'
 
-const filesOf = (path: string, content: string) => unzip(buildEpub([{ path, text: content }]))
+const filesOf = (path: string, content: string): Map<string, Uint8Array> => unzip(buildEpub([{ path, text: content }]))
 
 describe('toc', () => {
   it('parseNcx：只取没有子 navPoint 的叶子；路径按 NCX 目录拼；空 label / src 丢弃；文件不存在 → []', () => {

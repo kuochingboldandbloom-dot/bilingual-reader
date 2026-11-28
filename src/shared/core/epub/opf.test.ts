@@ -3,7 +3,7 @@ import { unzip } from './zip'
 import { parseOpf } from './opf'
 import { buildEpub, containerXml, opf } from './buildEpubForTest'
 
-const filesOf = (opfXml: string, opfPath = 'OEBPS/content.opf') =>
+const filesOf = (opfXml: string, opfPath = 'OEBPS/content.opf'): Map<string, Uint8Array> =>
   unzip(
     buildEpub([
       { path: 'META-INF/container.xml', text: containerXml(opfPath) },

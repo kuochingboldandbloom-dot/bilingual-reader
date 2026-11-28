@@ -1,0 +1,190 @@
+import { describe, it, expect } from 'vitest'
+import { parseEpub } from './parseEpub'
+import {
+  buildEpub,
+  containerXml,
+  encryption,
+  nav,
+  ncx,
+  opf,
+  xhtml,
+  type EpubFile,
+  type NcxPoint,
+  type OpfDoc
+} from './buildEpubForTest'
+
+/** 组一本 EPUB：docs 按阅读顺序，points 为目录；toc 缺省用 NCX */
+function book(opts: {
+  title?: string
+  docs: Record<string, string>
+  points?: NcxPoint[]
+  nav?: boolean
+  noToc?: boolean
+  extra?: EpubFile[]
+}): Uint8Array {
+  const names = Object.keys(opts.docs)
+  const opfDocs: OpfDoc[] = names.map((n, i) => ({ id: `d${i}`, href: n }))
+  const files: EpubFile[] = [{ path: 'META-INF/container.xml', text: containerXml() }]
+  if (!opts.noToc) {
+    if (opts.nav) {
+      opfDocs.push({ id: 'nav', href: 'nav.xhtml', role: 'nav' })
+      files.push({
+        path: 'OEBPS/nav.xhtml',
+        text: nav((opts.points ?? []).map((p) => ({ label: p.label, href: p.src })))
+      })
+    } else {
+      opfDocs.push({ id: 'ncx', href: 'toc.ncx', role: 'ncx' })
+      files.push({ path: 'OEBPS/toc.ncx', text: ncx(opts.points ?? []) })
+    }
+  }
+  files.push({ path: 'OEBPS/content.opf', text: opf({ title: opts.title, docs: opfDocs }) })
+  for (const [n, body] of Object.entries(opts.docs)) files.push({ path: `OEBPS/${n}`, text: xhtml(body) })
+  return buildEpub([...files, ...(opts.extra ?? [])])
+}
+
+const titles = (r: ReturnType<typeof parseEpub>): string[] => r.chapters.map((c) => c.title)
+
+describe('parseEpub', () => {
+  it('目录驱动：跨文件、带 fragment；首章之前的内容合成「前言」；索引连续', () => {
+    const r = parseEpub(
+      book({
+        title: 'Huck',
+        docs: {
+          'titlepage.xhtml': '<p>Copyright 1884.</p><p>For J. W.</p>',
+          'ch1.xhtml': '<h1 id="c1">Chapter 1</h1><p>A one.</p><p>A two.</p>',
+          'ch2a.xhtml': '<h2 id="c2">Chapter 2</h2><p>B one.</p>',
+          'ch2b.xhtml': '<p>B two.</p>'
+        },
+        points: [
+          { label: 'Chapter 1', src: 'ch1.xhtml#c1' },
+          { label: 'Chapter 2', src: 'ch2a.xhtml' }
+        ]
+      })
+    )
+    expect(r.title).toBe('Huck')
+    expect(r.mode).toBe('toc')
+    expect(r.chapters.map((c) => [c.index, c.title, c.kind, c.paragraphs.map((p) => p.text)])).toEqual([
+      [0, '前言', 'front', ['Copyright 1884.', 'For J. W.']],
+      [1, 'Chapter 1', undefined, ['A one.', 'A two.']],
+      [2, 'Chapter 2', undefined, ['B one.', 'B two.']]
+    ])
+  })
+
+  it('EPUB 3 nav 目录同样可用', () => {
+    const r = parseEpub(
+      book({
+        docs: { 'c1.xhtml': '<p>One.</p>', 'c2.xhtml': '<p>Two.</p>' },
+        points: [
+          { label: 'First', src: 'c1.xhtml' },
+          { label: 'Second', src: 'c2.xhtml' }
+        ],
+        nav: true
+      })
+    )
+    expect(r.mode).toBe('toc')
+    expect(titles(r)).toEqual(['First', 'Second'])
+  })
+
+  it('目录页过滤：标题是 Contents，或 80% 段落是 "Chapter N"', () => {
+    const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+    const contents = numerals.map((n) => `<p>Chapter ${n}</p>`).join('')
+    const byRatio = parseEpub(
+      book({
+        docs: { 'toc.xhtml': contents, 'c1.xhtml': '<p>Real.</p>' },
+        points: [
+          { label: 'The Book', src: 'toc.xhtml' },
+          { label: 'Chapter 1', src: 'c1.xhtml' }
+        ]
+      })
+    )
+    expect(byRatio.chapters.map((c) => [c.index, c.title])).toEqual([[0, 'Chapter 1']])
+    const byTitle = parseEpub(
+      book({
+        docs: { 'toc.xhtml': '<p>whatever</p>', 'c1.xhtml': '<p>Real.</p>' },
+        points: [
+          { label: 'Contents', src: 'toc.xhtml' },
+          { label: 'Chapter 1', src: 'c1.xhtml' }
+        ]
+      })
+    )
+    expect(titles(byTitle)).toEqual(['Chapter 1'])
+  })
+
+  it('0 段的章丢弃；定位不到的叶子丢弃；后面的章重新编号', () => {
+    const r = parseEpub(
+      book({
+        docs: {
+          'c1.xhtml': '<p>One.</p>',
+          'empty.xhtml': '<h1>Nothing</h1>',
+          'c3.xhtml': '<p>Three.</p>'
+        },
+        points: [
+          { label: 'Ch 1', src: 'c1.xhtml' },
+          { label: 'Ch 2', src: 'empty.xhtml' },
+          { label: 'Ghost', src: 'nowhere.xhtml' },
+          { label: 'Ch 3', src: 'c3.xhtml' }
+        ]
+      })
+    )
+    expect(r.chapters.map((c) => [c.index, c.title])).toEqual([
+      [0, 'Ch 1'],
+      [1, 'Ch 3']
+    ])
+  })
+
+  it('没有目录 → 按 h1–h3 标题切（2–200 个）；标题也没有 → 整本单章，标题 = 书名', () => {
+    const byHeadings = parseEpub(
+      book({
+        title: 'T',
+        noToc: true,
+        docs: { 'a.xhtml': '<p>intro</p><h1>Alpha</h1><p>a</p><h2>Beta</h2><p>b</p><h4>Deep heading</h4><p>c</p>' }
+      })
+    )
+    expect(byHeadings.mode).toBe('headings')
+    // h4 不算切章依据，但它是标题块，同样不进正文
+    expect(byHeadings.chapters.map((c) => [c.index, c.title, c.paragraphs.map((p) => p.text)])).toEqual([
+      [0, '前言', ['intro']],
+      [1, 'Alpha', ['a']],
+      [2, 'Beta', ['b', 'c']]
+    ])
+    const single = parseEpub(book({ title: 'T', noToc: true, docs: { 'a.xhtml': '<p>Only text.</p>' } }))
+    expect(single.mode).toBe('single')
+    expect(single.chapters.map((c) => [c.index, c.title])).toEqual([[0, 'T']])
+  })
+
+  it('超过 700 字的块按句切开，拼回去不丢字；每段 ≤ 700', () => {
+    const long = Array.from({ length: 120 }, (_, i) => `Sentence number ${i} is here.`).join(' ')
+    const r = parseEpub(book({ noToc: true, docs: { 'a.xhtml': `<p>${long}</p>` } }))
+    const paras = r.chapters[0]?.paragraphs ?? []
+    expect(paras.length).toBeGreaterThan(1)
+    expect(paras.map((p) => p.text).join(' ')).toBe(long)
+    expect(paras.every((p) => p.text.length <= 700)).toBe(true)
+    expect(paras.map((p) => p.index)).toEqual(paras.map((_, i) => i))
+  })
+
+  it('前言后面没有正文 → 前言也丢弃，返回空章列表', () => {
+    const r = parseEpub(book({ docs: { 'c1.xhtml': '<p>x</p>' }, points: [{ label: 'Contents', src: 'c1.xhtml' }] }))
+    expect(r.chapters).toEqual([])
+  })
+
+  it('DRM → FILE_UNREADABLE；不是 zip / 坏 OPF → FILE_UNREADABLE；只加密字体正常读', () => {
+    const drm = book({
+      docs: { 'c1.xhtml': '<p>x</p>' },
+      extra: [{ path: 'META-INF/encryption.xml', text: encryption(['OEBPS/c1.xhtml']) }]
+    })
+    expect(() => parseEpub(drm)).toThrow(
+      expect.objectContaining({ code: 'FILE_UNREADABLE', message: '这本 EPUB 带 DRM 加密，无法读取' })
+    )
+    expect(() => parseEpub(new Uint8Array([1, 2, 3]))).toThrow(expect.objectContaining({ code: 'FILE_UNREADABLE' }))
+    const noOpf = buildEpub([{ path: 'META-INF/container.xml', text: containerXml() }])
+    expect(() => parseEpub(noOpf)).toThrow(
+      expect.objectContaining({ code: 'FILE_UNREADABLE', message: '不是有效的 EPUB 文件' })
+    )
+    const fontsOnly = book({
+      title: 'T',
+      docs: { 'c1.xhtml': '<p>x</p>' },
+      extra: [{ path: 'META-INF/encryption.xml', text: encryption(['OEBPS/Fonts/f.otf']) }]
+    })
+    expect(titles(parseEpub(fontsOnly))).toEqual(['T'])
+  })
+})

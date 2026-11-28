@@ -28,7 +28,7 @@ describe('zip', () => {
   })
 
   it('hasDrm：只加密字体不算 DRM；加密了正文就算', () => {
-    const mk = (uris: string[]) =>
+    const mk = (uris: string[]): Map<string, Uint8Array> =>
       unzip(buildEpub([{ path: 'META-INF/encryption.xml', text: encryption(uris) }]))
     expect(hasDrm(mk(['OEBPS/Fonts/a.otf', 'Fonts/b.ttf', 'OEBPS/font.woff2']))).toBe(false)
     expect(hasDrm(mk(['OEBPS/Fonts/a.otf', 'OEBPS/Text/ch1.xhtml']))).toBe(true)

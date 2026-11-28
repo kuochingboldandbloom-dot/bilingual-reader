@@ -1,0 +1,113 @@
+import type { Chapter, Paragraph } from '@shared/types'
+import { appError } from '@shared/errors'
+import { splitLong } from '../splitLong'
+import { findOpfPath, hasDrm, unzip } from './zip'
+import { parseOpf } from './opf'
+import { parseNav, parseNcx, type TocLeaf } from './toc'
+import { docToBlocks, type Block } from './html'
+
+export type EpubMode = 'toc' | 'headings' | 'single'
+
+export interface EpubBook {
+  title: string
+  /** 章节边界是怎么定的 */
+  mode: EpubMode
+  chapters: Chapter[]
+}
+
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+const H1_TO_H3 = new Set(['h1', 'h2', 'h3'])
+const CONTENTS_TITLE = /^(contents|table of contents|目录)$/i
+const CHAPTER_LINE = /^chapter\s+[ivxlc\d]+$/i
+const text = (b: Uint8Array): string => new TextDecoder('utf-8').decode(b)
+const numbered = (texts: string[]): Paragraph[] => texts.map((t, index) => ({ index, text: t }))
+
+/** 目录页：标题就是 Contents，或 ≥ 5 段里 ≥ 80% 是 "Chapter N" */
+function isContentsPage(title: string, paras: string[]): boolean {
+  if (CONTENTS_TITLE.test(title.trim())) return true
+  if (paras.length < 5) return false
+  const hits = paras.filter((t) => CHAPTER_LINE.test(t)).length
+  return hits / paras.length >= 0.8
+}
+
+type Mark = { title: string; idx: number }
+
+/**
+ * EPUB 字节 → 章节 / 段落。
+ * 章节由目录驱动（NCX 或 EPUB 3 nav），目录定位不到就按正文 h1–h3 切，再不行整本单章。
+ * 失败一律抛 AppError（FILE_UNREADABLE）；正文 0 段返回空 chapters，由调用方判 FILE_EMPTY。
+ */
+export function parseEpub(bytes: Uint8Array): EpubBook {
+  const files = unzip(bytes)
+  if (hasDrm(files)) throw appError('FILE_UNREADABLE', '这本 EPUB 带 DRM 加密，无法读取')
+  const pkg = parseOpf(files, findOpfPath(files))
+
+  // 1. 所有 spine 文档的块串成一条序列；锚点：文件路径 / 路径#id → 块下标
+  const blocks: (Block & { file: number })[] = []
+  const anchors = new Map<string, number>()
+  pkg.spine.forEach((doc, fi) => {
+    const data = files.get(doc.path)
+    if (!data) return
+    const start = blocks.length
+    const docBlocks = docToBlocks(text(data))
+    for (const b of docBlocks) blocks.push({ ...b, file: fi })
+    if (docBlocks.length) anchors.set(doc.path, start)
+    docBlocks.forEach((b, i) => b.ids.forEach((id) => anchors.set(`${doc.path}#${id}`, start + i)))
+  })
+
+  // 2. 目录叶子 → 块下标
+  const leaves: TocLeaf[] = pkg.tocPath?.toLowerCase().endsWith('.ncx')
+    ? parseNcx(files, pkg.tocPath)
+    : pkg.tocPath
+      ? parseNav(files, pkg.tocPath)
+      : []
+  const resolve = (leaf: TocLeaf): number => {
+    const hash = leaf.src.indexOf('#')
+    const path = hash >= 0 ? leaf.src.slice(0, hash) : leaf.src
+    const withId = hash >= 0 ? anchors.get(leaf.src) : undefined
+    if (withId !== undefined) return withId
+    const docStart = anchors.get(path)
+    if (docStart !== undefined) return docStart
+    const fi = pkg.spine.findIndex((d) => d.path === path)
+    return fi >= 0 ? blocks.findIndex((b) => b.file === fi) : -1
+  }
+  let mode: EpubMode = 'toc'
+  let marks: Mark[] = leaves.map((l) => ({ title: l.label, idx: resolve(l) })).filter((m) => m.idx >= 0)
+
+  // 3. 退路：正文标题 → 整本单章
+  if (!marks.length) {
+    const headings = blocks.filter((b) => H1_TO_H3.has(b.tag) && b.text.length <= 60)
+    if (headings.length >= 2 && headings.length <= 200) {
+      marks = headings.map((h) => ({ title: h.text, idx: blocks.indexOf(h) }))
+      mode = 'headings'
+    } else {
+      marks = [{ title: pkg.title || '全文', idx: 0 }]
+      mode = 'single'
+    }
+  }
+
+  // 4. 排序、同一位置的只留第一个
+  marks.sort((a, b) => a.idx - b.idx)
+  marks = marks.filter((m, i) => i === 0 || m.idx !== marks[i - 1].idx)
+
+  // 5. 切章：首章之前 = 前言；相邻叶子之间 = 一章
+  const toParas = (slice: Block[]): string[] =>
+    slice.filter((b) => !HEADINGS.has(b.tag)).flatMap((b) => splitLong(b.text))
+  const chapters: Chapter[] = []
+  const front = toParas(blocks.slice(0, marks[0].idx))
+  if (front.length) chapters.push({ index: 0, title: '前言', paragraphs: numbered(front), kind: 'front' })
+  marks.forEach((m, i) => {
+    const end = i + 1 < marks.length ? marks[i + 1].idx : blocks.length
+    const paras = toParas(blocks.slice(m.idx, end))
+    if (!paras.length || isContentsPage(m.title, paras)) return
+    chapters.push({ index: 0, title: m.title.trim() || `第 ${i + 1} 节`, paragraphs: numbered(paras) })
+  })
+
+  // 6. 只有前言没有正文 → 全丢；否则重新编号
+  const body = chapters.filter((c) => c.kind !== 'front')
+  const kept = body.length ? [...chapters.filter((c) => c.kind === 'front'), ...body] : []
+  kept.forEach((c, i) => {
+    c.index = i
+  })
+  return { title: pkg.title, mode, chapters: kept }
+}
