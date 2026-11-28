@@ -225,7 +225,7 @@ done 的定义是「自己真的用它读书」，不是「FR 全部打勾」。
 - [ ] 其他 OpenAI 兼容服务商（豆包 / Ollama）是否支持 `response_format` 与关闭 thinking → bet③ 做"测试连接"时顺手验证
 - [ ] GB18030 回退：三本 EPUB 样本均为 UTF-8，未覆盖 → bet① 用 GB18030 编码的 TXT 测
 - [ ] `safeStorage` 在目标 Windows 机器是否可用 → bet③ 第一晚
-- [ ] 中文路径对 electron-builder 的影响 → bet⑤
+- [x] 中文路径对 electron-builder 的影响 → bet⑤ 实测（2026-11-29）：含中文和空格的项目路径可以打包，`npm run build:win` 退出码 0，产物 115.5 MB；"打包前移至纯英文路径"不必要。真正的坑是 GitHub 时通时断，Electron 本体与工具包的两个镜像变量都要配（已写进项目 `.npmrc`）。
 - [ ] 阅读页 mockup 是否符合预期 → **编码前**出一版静态页面过目
 
 ## 19. 开放问题（somewhere maybe）

@@ -217,3 +217,5 @@
   - exe 内图标：用 `[System.Drawing.Icon]::ExtractIcon` 按尺寸取，16 / 32 / 48 / 64 / 128 / 256 六档都在（`new Icon(exe, size)` 这种写法不认 exe，报"must be a picture that can be used as a Icon"）。把 256 那档抠出来存图核对过：是新图标，四角透明。（Electron 默认图标也是这六档，所以光看尺寸不够，必须看图。）
   - 探针（免安装目录）：启动 → 10 秒后再启动一个 → `第二个实例已退出: True`、`主窗口数: 1`、窗口标题「双语对照阅读器」；`CloseMainWindow()` 后正常退出，无残留进程。`%APPDATA%` 下新建目录 0 个；`bilingual-reader` 动过的直接子项 3 个（blob_storage、Session Storage、Preferences）；`%APPDATA%\双语对照阅读器` 不存在。
   - `dist\win-unpacked` 已删；安装包留在 `dist\` 供用户验收（`dist/` 在 `.gitignore` 里）。
+- **Task 8 文档同步**：README（命令表加 `verify:package`、测试数 298、目录树加脚本与打包文件并顺手删掉重复的一行 `core/`、新增「打包与安装」一节、路线图表、文档索引）；全局契约目录树加打包配置与脚本、`index.ts` 一行补单实例锁；设计文档 §18 勾掉「中文路径」并写实测结论。
+- **执行总结**：8 个 Task 里实际做了 7 个（Task 2 被探针否掉）。提交 7 笔，298 测试全绿，lint 0 error。下一步：用户手工验收 6 条（安装包在 `dist\双语对照阅读器-1.0.0-setup.exe`）→ pm-verification → pm-branch-management。

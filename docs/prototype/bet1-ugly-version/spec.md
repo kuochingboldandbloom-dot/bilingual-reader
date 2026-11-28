@@ -34,9 +34,12 @@ bet① 刻意不做：缓存、并发、书架、EPUB、设置页、快捷键以
 ```
 bilingual-reader/
   package.json / electron.vite.config.ts / tsconfig.*.json / vitest.config.ts
+  electron-builder.yml / .npmrc    ⑤ 打包配置（files 白名单、NSIS 一键按用户安装、仅中文）与两个国内镜像
+  scripts/check-arch.mjs           架构规则检查（npm run lint:arch）
+  scripts/package-rules.mjs / check-package.mjs   ⑤ 安装包内容核对：纯规则 + 读 asar 的入口（npm run verify:package）
   src/
     main/
-      index.ts                      app 生命周期、createWindow（1200×800，min 900×600）、register*Handlers()；③ 接线 safeStorage / nativeTheme / migrateApiKey
+      index.ts                      app 生命周期、createWindow（1200×800，min 900×600）、register*Handlers()；③ 接线 safeStorage / nativeTheme / migrateApiKey；⑤ 启动时单实例锁
       ipc/book.ts                   book:getChapter（④b 起对话框归 ipc/shelf.ts）
       ipc/shelf.ts                  ④b dialog:importBook / shelf:list|info|open|relocate|remove|saveProgress / shell:openLibrary
       ipc/translate.ts              translate:paragraph（bet② 起带缓存）

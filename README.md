@@ -101,8 +101,9 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式启动（热更新） |
 | `npm run qa` | 质量门：类型检查 + 代码风格 + 架构规则 + 单元测试，提交前必跑 |
-| `npm test` | 只跑单元测试（292 个；其中 5 个真书 EPUB 集成测试需要本机样本，缺失时跳过） |
-| `npm run build:win` | 打包成 Windows 安装包（尚未验证） |
+| `npm test` | 只跑单元测试（298 个；其中 5 个真书 EPUB 集成测试需要本机样本，缺失时跳过） |
+| `npm run build:win` | 打包成 Windows 安装包，产物在 `dist\`（见「打包与安装」） |
+| `npm run verify:package` | 打包后核对安装包里没夹带文档、测试和版权样本 |
 
 ## 项目结构
 
@@ -116,10 +117,9 @@ bilingual-reader/
 │  │  ├─ appearance.ts   字号夹取、行距表、主题解析
 │  │  ├─ settingsForm.ts 服务预设、表单校验、密钥掩码
 │  │  ├─ prompts/        提示词（改了必须升 PROMPT_VERSION）
-│  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重
-│  │  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重、顶部段落判定
-│  │  │     └─ epub/        EPUB 解析（解包 → OPF → 目录 → 正文 → Chapter[]，纯函数）
-│  ├─ main/              Electron 主进程：文件对话框、读文件、书库与书架文件、调模型
+│  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重、顶部段落判定
+│  │     └─ epub/        EPUB 解析（解包 → OPF → 目录 → 正文 → Chapter[]，纯函数）
+│  ├─ main/              Electron 主进程：文件对话框、读文件、书库与书架文件、调模型；启动时加单实例锁
 │  │  ├─ services/       bookService、bookId、library、shelfService、llmClient、settingsFile、secretStore、connectionTest、translationCache
 │  │  └─ ipc/            IPC 处理器，统一用 wrap() 包成 Result（ipc/shelf.ts 管导入、书架、书库）
 │  ├─ preload/           渲染进程唯一入口 window.api
@@ -132,6 +132,9 @@ bilingual-reader/
 │     └─ styles/tokens.css 色卡：全项目只有这个文件可以写颜色值
 ├─ tests/fixtures/epub/  三本 EPUB 测试样本（不入库，见「隐私说明」），真书集成测试用
 ├─ scripts/check-arch.mjs 架构规则检查（npm run lint:arch）
+├─ scripts/package-rules.mjs、check-package.mjs 安装包内容核对（npm run verify:package）
+├─ build/                应用图标源图 icon.png（打包时自动转多尺寸 ICO）
+├─ electron-builder.yml  打包配置；.npmrc 里是打包用的两个国内镜像
 ├─ docs/                 PRD、设计文档、界面原型、技术规格与实施计划
 ├─ spikes/               三个技术验证（EPUB 切分 / 提示词 / 并发速度）的脚本与结论
 └─ .pm-wiki/             工作日志与决策记录
@@ -143,6 +146,19 @@ bilingual-reader/
 - `src/shared/` 不得引用 Node 模块、`window`、`document`。
 - 颜色值只能出现在 `tokens.css`，组件里只准写 `var(--xxx)`。
 - IPC 不抛异常，一律返回 `{ ok: true, value } | { ok: false, error }`。
+
+## 打包与安装
+
+```powershell
+npm run build:win          # 产物：dist\双语对照阅读器-<版本>-setup.exe（约 115 MB）
+npm run verify:package     # 核对包里只有 out/ 与 package.json，没有仓库里的文档、测试、版权样本
+```
+
+- **首次打包要联网下载** Electron 本体、NSIS、图标转换工具；两个镜像写在项目根 `.npmrc` 里，各管一半、缺一不可（少配 `electron_mirror` 会在下载 Electron 后静默挂 10 分钟再超时）。
+- **安装**：双击 setup.exe，一键装到当前用户目录 `%LOCALAPPDATA%\Programs\bilingual-reader`，不要管理员权限，装完自动启动；桌面与开始菜单各有图标；在系统「应用」里卸载。没签名，若 Windows 弹安全提示，点「更多信息 → 仍要运行」。
+- **数据**：开发版和安装版共用 `%APPDATA%\bilingual-reader`（设置、加密 key、书架、译文缓存）。卸载时若问是否删除应用数据，选否则保留；书库在「文档\Bilingual Reader Library」，卸载不动它。
+- **只开一个**：再双击图标不会新开窗口，只把已有的那个调到前面；开发版和安装版也不能同时开。
+- 安装包只含 `out/` 与 `package.json`（`electron-builder.yml` 的 `files` 是白名单——打包工具不读 `.gitignore`，照默认规则会把仓库里的东西全带上）。
 
 ## 隐私说明
 
@@ -160,8 +176,8 @@ bilingual-reader/
 | bet③ | 设置页（模型 / 并发 / 测试连接 / 字号 / 行距 / 主题 / 色卡切换 / 缓存管理）、key 加密存储 | ✅ |
 | bet③.1 | 每家服务各存一把 key、模型名下拉（内置 + 拉取 + 手动）、新增智谱 GLM / Kimi 预设 | ✅ |
 | bet④a | EPUB 直接打开：目录切章、三级退路、目录页过滤、前言分组 | ✅ |
-| bet④b | 书架 / 导入书库 / 阅读进度记忆 / 从当前位置开始翻译 | ✅ 当前版本 |
-| bet⑤ | 打包成 exe 双击即用 | 计划中 |
+| bet④b | 书架 / 导入书库 / 阅读进度记忆 / 从当前位置开始翻译 | ✅ |
+| bet⑤ | 打包成 Windows 安装包、单实例、包内容核对 | ✅ 当前版本（待验收） |
 | 后续 | 迁移到微信小程序 | 远期 |
 
 已知限制：注释去重只记本次打开过程，重开程序后重新计算（缓存命中所以不花钱）；EPUB 只取文字，不带图片与原排版，固定版式 EPUB 不支持，带 DRM 的书打不开；密文绑定 Windows 账户，换机需重填 key；悬停高亮与长段折叠（PRD FR-10 / FR-14）未排期；GLM / Kimi 的默认模型是否适合翻译尚未实测，强制思考的模型可能译文为空。
@@ -173,7 +189,7 @@ bilingual-reader/
 - 界面原型（可在浏览器打开）：`docs/mockups/reader-v1.html`、`palettes.html`
 - 技术验证结论：`spikes/r1-epub/RESULT.md`、`r2-llm/RESULT.md`、`r3-speed/RESULT.md`
 - bet① 技术规格与实施计划：`docs/prototype/bet1-ugly-version/`（spec.md 为全局契约，随各 bet 同步）
-- bet② / bet③ / bet③.1 / bet④a / bet④b 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`、`docs/prototype/bet4b-shelf/`
+- bet② / bet③ / bet③.1 / bet④a / bet④b / bet⑤ 技术规格与实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`、`docs/prototype/bet4b-shelf/`、`docs/prototype/bet5-packaging/`
 - 决策与日志：`.pm-wiki/`
 
 ## 技术栈
