@@ -102,3 +102,10 @@
 - 顺手确认：Chromium safeStorage 的主密钥在程序 userData 的 `Local State` 里，脱离程序解密会失败；临时探测用复制出来的副本，脚本已删。
 - 测试断言纠错：切预设时用户自填的模型名保留，是设计行为。
 - `npm run qa`：165 测试全绿。
+
+### 2026-11-28 bet③.1 收尾
+
+- 用户手工验收 7 项通过（含重开程序看 keyring 迁移、豆包 / DeepSeek 来回切不重填 key、方舟自动拉取）。
+- pm-verification：`npm run qa` 在分支上 165 全绿 → pm-branch-management 四选项，用户选 1。
+- `feat/bet3-1-keyring-models` 快进并入 master（`a345b8b..3e2d0ab`，7 个提交），合并后 master 上再跑 qa 165 全绿；分支已删。合并用 `git fetch . <branch>:master` 快进再 checkout，开着的开发模式程序没有触发重编译。
+- 经验沉淀 `synthesis/bet3-1-keyring.md`；待办：GLM / Kimi 默认模型真实翻译未验证。
