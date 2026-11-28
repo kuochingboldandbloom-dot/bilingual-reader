@@ -1,40 +1,32 @@
+# 配置依据与逐项理由见 docs/prototype/bet5-packaging/spec.md §2、§5
 appId: com.bilingual-reader
 productName: 双语对照阅读器
 directories:
   buildResources: build
+
+# 白名单：只放运行要的东西。electron-builder 不读 .gitignore，
+# 照默认规则会把仓库里的文档、测试和 spikes/ 下的版权样本一起打进包。
+# 生产依赖的 node_modules 由 electron-builder 自动带上。
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-asarUnpack:
-  - 'resources/**'
+  - out/**
+  - package.json
+
 win:
   executableName: bilingual-reader
+  icon: build/icon.png
+  target:
+    - nsis
+
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: ${productName}-${version}-setup.${ext}
+  oneClick: true
+  perMachine: false
+  installerLanguages:
+    - zh_CN
+  language: '2052'
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
-mac:
-  entitlementsInherit: build/entitlements.mac.plist
-  extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
-  notarize: false
-dmg:
-  artifactName: ${name}-${version}.${ext}
-linux:
-  target:
-    - AppImage
-    - snap
-    - deb
-  maintainer: electronjs.org
-  category: Utility
-appImage:
-  artifactName: ${name}-${version}.${ext}
+  deleteAppDataOnUninstall: false
+
 npmRebuild: false

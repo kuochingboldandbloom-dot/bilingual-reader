@@ -201,3 +201,19 @@
 - **数据目录不随产品名变（结论「乙」）。** 启动免安装版 10 秒后 `%APPDATA%` 下新建目录 0 个；`%APPDATA%\bilingual-reader` 的直接子项有 4 个被改写（blob_storage、Session Storage、DIPS、Preferences）；`%APPDATA%\双语对照阅读器` 不存在。与规格 §3 按文档规则的推断相反——Electron 取的是包名。**Task 2 按计划跳过，不改行为**，只在 `index.ts` 加注释说明。先前向用户说的"装好后数据可能不见"不成立，已更正。
 - 顺带记：免安装目录共 377 MB，其中 `bilingual-reader.exe` 235 MB、`app.asar` 9.1 MB（探针用的是模板的排除式清单，仓库里的文档和样本都在包里，正式配置改白名单）。
 - 探针产物 `dist\win-unpacked` 已删；没有新建的数据目录需要清理。
+
+### 2026-11-29 bet⑤ Task 3–7 执行
+
+- **Task 2 跳过**（探针结论「乙」），只在 `index.ts` 加注释，随 Task 1 提交。
+- **Task 3 单实例锁**：`requestSingleInstanceLock()` 拿不到就 `app.quit()`，拿到则 `second-instance` 时还原并置前已有窗口。`git diff -w` 确认除 14 行新增外全是缩进。提交 `3154629`。
+- **Task 4 入包规则**（TDD）：先写 6 条测试→红→实现→6 条里红 1 条：目录自己那一项（`/docs`，不带尾斜杠）没被记上。是实现错、测试意图对，改实现不动断言。`vitest.config.ts` 的 include 加 `scripts/**/*.test.mjs`。292 → 298 测试。提交 `59eff3f`。
+- **Task 5 检查脚本**：`@electron/asar@3.4.1` 写进 devDependencies（锁版本）；`npm run verify:package`。没有 `dist\win-unpacked` 时以 `ENOENT` 非零退出，不会静默通过。prettier 顺手规范了 `vitest.config.ts` 的换行符，`git diff` 无内容差异。lint 警告 2385 → 2371。提交 `bdc212c`。
+- **Task 6 图标**：用户选的「书签」方向重新出图，这次明确要求透明底；下载后四角 alpha 均为 0，缩成 1024 后仍为 0。小尺寸预览（16 / 32 / 48 / 256，深浅两种底）：32 与 48 一眼能认出书和书签，16 只剩一个暖沙色小方块带书的影子——任务栏用 32，可接受。删模板遗留的 `build/icon.ico`、`icon.icns`、`entitlements.mac.plist`（同目录有 `.ico` 时它会优先于 `.png`，不删就换不掉）。`BrowserWindow` 的 `icon` 改为所有平台生效，开发模式窗口也是新图标。提交 `c9c46c3`。
+- **Task 7 打包**：
+  - 配置整文件重写：白名单 `out/**` + `package.json`；NSIS 一键、按用户、仅 `zh_CN`、`language: 2052`、保留应用数据；删 `asarUnpack` / `mac` / `dmg` / `linux` / `appImage` / `publish`。
+  - **与计划的一处偏差**：两个镜像变量不再每次手敲，写进项目根 `.npmrc`（`electron_mirror`、`electron_builder_binaries_mirror`）。本次构建故意**不设任何环境变量**，`npm run build:win` 退出码 0，日志里 `icons-bundle.tar.gz`、`7zip-win-x64.tar.gz`、`nsis-3.0.4.1.7z`、`nsis-resources-3.4.1.7z` 全部下载成功，npm 没有对这两个键报"未知配置"。以后在任何机器上克隆下来直接能打。
+  - 产物：`dist\双语对照阅读器-1.0.0-setup.exe` **115.5 MB**（PRD 目标 ≤ 150 MB，达标）；另有 `.blockmap` 与 `latest.yml`（builder 顺手生成的发布元数据，用不到，不入库）。
+  - `npm run verify:package` 退出码 0：`app.asar` 627 项、5.5 MB；node_modules 之外只有 `/out`、`/out/main/index.js`、`/out/preload/index.js`、`/out/renderer/index.html` 与两个 assets、`/package.json`。窗口图标那 36 KB 被 electron-vite 内联进了 `out/main/index.js`，所以 `out/` 下没有单独的资源文件。
+  - exe 内图标：用 `[System.Drawing.Icon]::ExtractIcon` 按尺寸取，16 / 32 / 48 / 64 / 128 / 256 六档都在（`new Icon(exe, size)` 这种写法不认 exe，报"must be a picture that can be used as a Icon"）。把 256 那档抠出来存图核对过：是新图标，四角透明。（Electron 默认图标也是这六档，所以光看尺寸不够，必须看图。）
+  - 探针（免安装目录）：启动 → 10 秒后再启动一个 → `第二个实例已退出: True`、`主窗口数: 1`、窗口标题「双语对照阅读器」；`CloseMainWindow()` 后正常退出，无残留进程。`%APPDATA%` 下新建目录 0 个；`bilingual-reader` 动过的直接子项 3 个（blob_storage、Session Storage、Preferences）；`%APPDATA%\双语对照阅读器` 不存在。
+  - `dist\win-unpacked` 已删；安装包留在 `dist\` 供用户验收（`dist/` 在 `.gitignore` 里）。
