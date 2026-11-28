@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, it, expect } from 'vitest'
+import { parseEpub } from './parseEpub'
+
+type Chapters = ReturnType<typeof parseEpub>['chapters']
+
+const load = (name: string): Uint8Array =>
+  readFileSync(resolve(process.cwd(), 'tests/fixtures/epub', name))
+const body = (r: ReturnType<typeof parseEpub>): Chapters =>
+  r.chapters.filter((c) => c.kind !== 'front')
+
+// 基准答案来自 spikes/r1-epub/out/report.md（公版书， Gutenberg #76、#144、#2487 系）
+describe('parseEpub · 真书', () => {
+  it('Huck Finn：目录 47 叶子，去掉目录页 Contents 后 46 个正文章，末章是 Chapter the Last', () => {
+    const r = parseEpub(load('huckfinn.epub'))
+    expect(r.title).toMatch(/Huckleberry Finn/i)
+    expect(r.mode).toBe('toc')
+    expect(body(r).length).toBe(46)
+    // 目录第一片叶子就是书名页，所以首章标题是书名，不是 Chapter I
+    expect(body(r)[0]?.title).toBe('THE ADVENTURES OF HUCKLEBERRY FINN')
+    expect(body(r)[1]?.title).toBe('Notice')
+    expect(body(r)[3]?.title).toBe('Chapter I')
+    // 原书 43 章：Chapter I–XLII + Chapter the Last
+    expect(body(r).at(-1)?.title).toBe('Chapter the Last')
+    expect(r.chapters.filter((c) => c.kind === 'front').length).toBe(0)
+  })
+
+  it('Lighthouse：52 个空隔页不算章，43 个正文章，版权页进前言', () => {
+    const r = parseEpub(load('lighthouse.epub'))
+    expect(r.title).toMatch(/Lighthouse/i)
+    expect(r.mode).toBe('toc')
+    expect(body(r).length).toBe(43)
+    expect(r.chapters[0]?.kind).toBe('front')
+    expect(r.chapters[0]?.paragraphs.length ?? 0).toBeGreaterThan(0)
+    expect(body(r).at(-1)?.title).toBe('eBook Info')
+  })
+
+  it('Old Man：目录为空 → 整本单章，长段被切开', () => {
+    const r = parseEpub(load('oldman.epub'))
+    expect(r.title).toMatch(/Old Man/i)
+    expect(r.mode).toBe('single')
+    expect(body(r).length).toBe(1)
+    expect(body(r)[0]?.paragraphs.length).toBeGreaterThan(411)
+    expect(body(r)[0]?.paragraphs.every((p) => p.text.length <= 700)).toBe(true)
+  })
+
+  it('三本共同的不变量：索引连续、没有空段、没有目录页混进正文', () => {
+    for (const name of ['huckfinn.epub', 'lighthouse.epub', 'oldman.epub']) {
+      const r = parseEpub(load(name))
+      r.chapters.forEach((c, i) => {
+        expect(c.index, name).toBe(i)
+        expect(c.paragraphs.length, `${name} ${c.title}`).toBeGreaterThan(0)
+        c.paragraphs.forEach((p, j) => {
+          expect(p.index, `${name} ${c.title} #${j}`).toBe(j)
+          expect(p.text, `${name} ${c.title} #${j}`).toBe(p.text.trim())
+        })
+      })
+      expect(body(r).some((c) => /^(contents|table of contents)$/i.test(c.title)), name).toBe(false)
+    }
+  })
+})
