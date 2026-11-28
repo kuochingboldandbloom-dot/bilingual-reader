@@ -50,3 +50,71 @@
   --err: #e08a74;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
+
+/* B 青黛：冷灰底 + 靛蓝强调，次强调青绿，错误橙红 */
+[data-palette='indigo'] {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --surface-2: #e8edf3;
+  --text: #1b232b;
+  --text-2: #44515d;
+  --text-3: #8794a1;
+  --accent: #3b5bdb;
+  --accent-soft: rgba(59, 91, 219, 0.1);
+  --accent-2: #2a9d8f;
+  --rule: #dde3ea;
+  --rule-strong: #c4cdd7;
+  --ok: var(--accent-2);
+  --err: #d9480f;
+  --shadow: 0 1px 2px rgba(27, 35, 43, 0.06);
+}
+[data-palette='indigo'][data-theme='dark'] {
+  --bg: #15191f;
+  --surface: #1b2027;
+  --surface-2: #232a33;
+  --text: #e6e9ed;
+  --text-2: #b4bcc6;
+  --text-3: #7b858f;
+  --accent: #7c93f0;
+  --accent-soft: rgba(124, 147, 240, 0.14);
+  --accent-2: #5fc3b5;
+  --rule: #2a313a;
+  --rule-strong: #38414c;
+  --ok: var(--accent-2);
+  --err: #f08c60;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* C 松烟：灰绿底 + 松绿强调，次强调暖金，错误砖红 */
+[data-palette='pine'] {
+  --bg: #f1f3ee;
+  --surface: #f9faf7;
+  --surface-2: #e4e8df;
+  --text: #1e241f;
+  --text-2: #46514a;
+  --text-3: #8c978f;
+  --accent: #3f6b4f;
+  --accent-soft: rgba(63, 107, 79, 0.12);
+  --accent-2: #b8862e;
+  --rule: #dbe0d6;
+  --rule-strong: #c2c9bd;
+  --ok: #3f6b4f;
+  --err: #b23a3a;
+  --shadow: 0 1px 2px rgba(30, 36, 31, 0.06);
+}
+[data-palette='pine'][data-theme='dark'] {
+  --bg: #141815;
+  --surface: #1a1f1b;
+  --surface-2: #222924;
+  --text: #e4e9e3;
+  --text-2: #b2bbb3;
+  --text-3: #79837b;
+  --accent: #7fb48f;
+  --accent-soft: rgba(127, 180, 143, 0.14);
+  --accent-2: #d9a94e;
+  --rule: #2a312b;
+  --rule-strong: #38413a;
+  --ok: var(--accent-2);
+  --err: #e08080;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
