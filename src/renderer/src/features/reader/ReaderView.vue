@@ -57,7 +57,7 @@ function describe(e: AppError | null): string {
       :dark="settings.isDark"
       @prev="store.prev()"
       @next="store.next()"
-      @open="store.openBook()"
+      @open="store.importBook()"
       @toggle-toc="tocOpen = !tocOpen"
       @zoom-in="settings.zoom(1)"
       @zoom-out="settings.zoom(-1)"

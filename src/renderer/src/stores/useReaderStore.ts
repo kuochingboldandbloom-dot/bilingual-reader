@@ -5,15 +5,17 @@ import type {
   BookMeta,
   Chapter,
   ParaState,
+  ReadingProgress,
   SettingsStatus,
+  ShelfEntry,
   Translation
 } from '@shared/types'
 import { clampConcurrency } from '@shared/core/concurrency'
 import { filterNewNotes } from '@shared/core/notes'
-import { bookApi, settingsApi, translateApi } from '@renderer/api'
+import { bookApi, settingsApi, translateApi, shelfApi } from '@renderer/api'
 
 /**
- * 阅读页状态。bet②：worker 池并发翻译 + 缓存计数 + 注释按阅读顺序去重。
+ * 阅读页状态。bet②：worker 池并发翻译 + 缓存计数 + 注释按阅读顺序去重；bet④b：当前段落、恢复位置、进度写盘。
  * 规则：切章或遇到不可重试错误时 runToken+1，所有旧队列的异步结果因 token 不匹配而被丢弃
  *（主进程那边照常把结果写进缓存，所以切换章节不浪费已发出的请求）。
  */
@@ -33,6 +35,16 @@ export const useReaderStore = defineStore('reader', () => {
   const banner = ref<AppError | null>(null)
   /** 打开书 / 加载章节失败的一次性提示 */
   const notice = ref<AppError | null>(null)
+  /** 一次性提示（不是错误），如「这本书已在书架中」 */
+  const hint = ref<string | null>(null)
+  /** 顶部第一个还没滚出视口的段落；进度按它存 */
+  const currentParagraph = ref(0)
+  /** 恢复位置 / 切章后要滚到的段；ReaderView 滚完调 clearScrollTarget */
+  const scrollTarget = ref<{ para: number } | null>(null)
+  /** 进度节流：滚动时最多每秒写一次 */
+  const PROGRESS_INTERVAL = 1000
+  let progressTimer: ReturnType<typeof setTimeout> | undefined
+  let progressDirty = false
   const queueBusy = ref(false)
   let runToken = 0
 
@@ -53,12 +65,15 @@ export const useReaderStore = defineStore('reader', () => {
       .sort((a, b) => a - b)
     for (const ci of chapterNos) {
       const paras = allTranslations.value[ci] ?? {}
-      const paraNos = Object.keys(paras).map(Number).sort((a, b) => a - b)
+      const paraNos = Object.keys(paras)
+        .map(Number)
+        .sort((a, b) => a - b)
       for (const pi of paraNos) {
         const t = paras[pi]
         if (!t) continue
         const notes = filterNewNotes(seen, t.notes)
-        if (ci === chapterIndex.value) out[pi] = notes.length === t.notes.length ? t : { ...t, notes }
+        if (ci === chapterIndex.value)
+          out[pi] = notes.length === t.notes.length ? t : { ...t, notes }
       }
     }
     return out
@@ -72,20 +87,90 @@ export const useReaderStore = defineStore('reader', () => {
     settings.value = await settingsApi.status()
   }
 
-  async function openBook(): Promise<void> {
+  /** 进度写盘：书与章都就绪才有意义；失败静默（丢一次不影响阅读） */
+  function saveProgress(): void {
+    const meta = book.value
+    const ch = chapter.value
+    if (!meta || !ch) return
+    void shelfApi
+      .saveProgress(meta.id, {
+        chapterIndex: ch.index,
+        paragraphIndex: currentParagraph.value,
+        chapterTitle: ch.title
+      })
+      .catch(() => {})
+  }
+
+  function markProgressDirty(): void {
+    progressDirty = true
+    if (progressTimer) return
+    progressTimer = setTimeout(() => {
+      progressTimer = undefined
+      if (!progressDirty) return
+      progressDirty = false
+      saveProgress()
+    }, PROGRESS_INTERVAL)
+  }
+
+  function flushProgress(): void {
+    if (progressTimer) {
+      clearTimeout(progressTimer)
+      progressTimer = undefined
+    }
+    progressDirty = false
+    saveProgress()
+  }
+
+  function setCurrentParagraph(i: number): void {
+    if (i === currentParagraph.value) return
+    currentParagraph.value = i
+    markProgressDirty()
+  }
+
+  function clearScrollTarget(): void {
+    scrollTarget.value = null
+  }
+
+  /** 对话框导入：复制进书库并登记。已在书架的书直接打开并回到它的进度 */
+  async function importBook(): Promise<void> {
     notice.value = null
+    hint.value = null
     if (!settings.value) await loadSettings()
     const result = await bookApi.importBook()
     if (!result) return
-    const meta = result.meta
-    if (!meta) return
-    if (meta.id !== book.value?.id) allTranslations.value = {}
-    book.value = meta
-    // EPUB 的第 0 章可能是版权页 / 献词合成的前言，打开书直接进第一个正文章
-    await loadChapter(meta.chapters.find((c) => c.kind !== 'front')?.index ?? 0)
+    if (!result.added) hint.value = '这本书已在书架中，直接打开'
+    await openBook(result.meta, result.progress)
   }
 
-  async function loadChapter(i: number): Promise<void> {
+  /** 从书架打开：路径由主进程从书架取 */
+  async function openFromShelf(entry: ShelfEntry): Promise<void> {
+    notice.value = null
+    hint.value = null
+    if (!settings.value) await loadSettings()
+    const meta = await shelfApi.open(entry.id)
+    await openBook(meta, entry.progress)
+  }
+
+  /**
+   * 打开一本书。progress = 上次读到的位置（新导入为 null）。
+   * 有进度且章号有效就回那一章那一段；否则从第一个正文章第 0 段开始。
+   * EPUB 的第 0 章可能是版权页 / 献词合成的前言——但存的位置在前言也照回，那是用户自己点进去的。
+   */
+  async function openBook(meta: BookMeta, progress: ReadingProgress | null): Promise<void> {
+    if (meta.id !== book.value?.id) allTranslations.value = {}
+    book.value = meta
+    let ci = meta.chapters.find((c) => c.kind !== 'front')?.index ?? 0
+    let pi = 0
+    if (progress && progress.chapterIndex >= 0 && progress.chapterIndex < meta.chapterCount) {
+      ci = progress.chapterIndex
+      const last = meta.chapters[ci].paragraphCount - 1
+      pi = Math.min(Math.max(progress.paragraphIndex, 0), last)
+    }
+    await loadChapter(ci, pi)
+  }
+
+  /** scrollTo = 加载完要滚到的段；切章是 0，恢复位置是存下的段 */
+  async function loadChapter(i: number, scrollTo = 0): Promise<void> {
     if (!book.value) return
     const token = ++runToken
     chapterIndex.value = i
@@ -101,12 +186,24 @@ export const useReaderStore = defineStore('reader', () => {
       if (token !== runToken) return
       chapter.value = next
       states.value = Object.fromEntries(next.paragraphs.map((p) => [p.index, 'idle']))
+      currentParagraph.value = scrollTo
+      scrollTarget.value = { para: scrollTo }
+      saveProgress()
     } catch (e) {
       if (token !== runToken) return
       notice.value = e as AppError
       return
     }
-    void translateAll(0, token)
+    void translateAll(scrollTo, token)
+  }
+
+  /** 回书架：进度先落盘，在途队列作废 */
+  function backToShelf(): void {
+    flushProgress()
+    runToken++
+    book.value = null
+    chapter.value = null
+    queueBusy.value = false
   }
 
   /** 从 start 起：先向后再向前；开 N 个 worker 轮流从队列取段，N = 设置的并发数（1–8） */
@@ -209,13 +306,20 @@ export const useReaderStore = defineStore('reader', () => {
     cachedCount,
     banner,
     notice,
+    hint,
+    currentParagraph,
+    scrollTarget,
     queueBusy,
     canPrev,
     canNext,
     total,
     done,
     loadSettings,
-    openBook,
+    importBook,
+    openFromShelf,
+    setCurrentParagraph,
+    clearScrollTarget,
+    backToShelf,
     retry,
     prev,
     next,
