@@ -100,21 +100,25 @@ export interface SettingsStatus {
   settingsPath: string
 }
 
-/** 设置页可见的配置：密钥只给掩码 */
+/** 设置页可见的配置：密钥只给掩码，按接口主机名分组（keyMasks['api.deepseek.com'] = 'sk-****1234'） */
 export interface SettingsView {
   llm: Omit<LlmSettings, 'apiKey'>
-  hasApiKey: boolean
-  apiKeyMasked: string
   reader: ReaderSettings
   settingsPath: string
   /** 本机是否能用系统级加密；false 时密钥只能明文存 */
   secureStorage: boolean
+  keyMasks: Record<string, string>
 }
-/** 设置页保存：只传改了的字段；apiKey 空串或省略 = 不修改 */
+/** 设置页保存：只传改了的字段；apiKey 空串或省略 = 不修改（写入 hostOf(llm.baseUrl) 对应的槽位） */
 export interface SettingsPatch {
   llm?: Partial<Omit<LlmSettings, 'apiKey'>>
   apiKey?: string
   reader?: Partial<ReaderSettings>
+}
+/** 拉取模型列表：apiKey 留空则用该域名已保存的 */
+export interface ListModelsForm {
+  baseUrl: string
+  apiKey?: string
 }
 /** 测试连接用的表单；apiKey 留空则用已保存的 */
 export interface ConnectionTestForm {

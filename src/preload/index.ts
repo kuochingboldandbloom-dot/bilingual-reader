@@ -15,7 +15,8 @@ const api: AppApi = {
     status: () => ipcRenderer.invoke(IPC.SETTINGS_STATUS),
     get: () => ipcRenderer.invoke(IPC.SETTINGS_GET),
     save: (patch) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, patch),
-    test: (form) => ipcRenderer.invoke(IPC.SETTINGS_TEST, form)
+    test: (form) => ipcRenderer.invoke(IPC.SETTINGS_TEST, form),
+    listModels: (form) => ipcRenderer.invoke(IPC.SETTINGS_LIST_MODELS, form)
   },
   cache: {
     stats: () => ipcRenderer.invoke(IPC.CACHE_STATS),

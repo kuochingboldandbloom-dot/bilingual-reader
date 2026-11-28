@@ -5,7 +5,10 @@ import {
   maskKey,
   presetIdOf,
   formatBytes,
-  applyPreset
+  applyPreset,
+  hostOf,
+  modelOptions,
+  LLM_PRESETS
 } from './settingsForm'
 import { DEFAULT_READER } from './types'
 
@@ -77,5 +80,37 @@ describe('maskKey / presetIdOf / formatBytes', () => {
     const own = { baseUrl: 'https://api.deepseek.com', model: 'my-finetune' }
     expect(applyPreset(own, 'doubao').model).toBe('my-finetune')
     expect(applyPreset(own, 'custom')).toEqual(own)
+  })
+})
+
+describe('bet③.1 预设 / 域名 / 模型候选', () => {
+  it('预设含 GLM 与 Kimi，地址与官方一致', () => {
+    const glm = LLM_PRESETS.find((p) => p.id === 'glm')
+    const kimi = LLM_PRESETS.find((p) => p.id === 'kimi')
+    expect(glm?.baseUrl).toBe('https://open.bigmodel.cn/api/paas/v4')
+    expect(glm?.model).toBe('glm-5.3-flash')
+    expect(kimi?.baseUrl).toBe('https://api.moonshot.cn/v1')
+    expect(kimi?.model).toBe('kimi-k2.6')
+    expect(presetIdOf('https://open.bigmodel.cn/api/paas/v4')).toBe('glm')
+  })
+  it('hostOf：小写主机名，非法地址为空', () => {
+    expect(hostOf('https://API.DeepSeek.com/v1/')).toBe('api.deepseek.com')
+    expect(hostOf('http://localhost:11434/v1')).toBe('localhost')
+    expect(hostOf('nope')).toBe('')
+  })
+  it('modelOptions：静态在前、拉取去重、手动输入不在列表里', () => {
+    const preset = LLM_PRESETS.find((p) => p.id === 'deepseek')!
+    const r = modelOptions(preset, ['zzz-model', 'deepseek-flash', 'deepseek-v4-pro'])
+    expect(r.map((m) => m.id)).toEqual(['deepseek-flash', 'deepseek-v4-pro', 'zzz-model'])
+    expect(r.find((m) => m.id === 'zzz-model')?.note).toBe('')
+    expect(modelOptions(undefined, ['a'])).toEqual([{ id: 'a', note: '' }])
+  })
+  it('applyPreset：切到 GLM / Kimi 时模型名换成其默认', () => {
+    expect(
+      applyPreset({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' }, 'glm').model
+    ).toBe('glm-5.3-flash')
+    expect(
+      applyPreset({ baseUrl: 'https://api.deepseek.com', model: 'glm-5.3-flash' }, 'kimi').model
+    ).toBe('kimi-k2.6')
   })
 })

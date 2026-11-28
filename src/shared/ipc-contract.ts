@@ -4,6 +4,7 @@ import type {
   Chapter,
   ConnectionTestForm,
   ConnectionTestResult,
+  ListModelsForm,
   Result,
   SettingsPatch,
   SettingsStatus,
@@ -19,6 +20,7 @@ export const IPC = {
   SETTINGS_GET: 'settings:get',
   SETTINGS_SAVE: 'settings:save',
   SETTINGS_TEST: 'settings:testConnection',
+  SETTINGS_LIST_MODELS: 'settings:listModels',
   CACHE_STATS: 'cache:stats',
   CACHE_CLEAR: 'cache:clear',
   SHELL_OPEN_USERDATA: 'shell:openUserData'
@@ -57,6 +59,7 @@ export interface AppApi {
     get: () => Promise<Result<SettingsView>>
     save: (patch: SettingsPatch) => Promise<Result<SettingsView>>
     test: (form: ConnectionTestForm) => Promise<Result<ConnectionTestResult>>
+    listModels: (form: ListModelsForm) => Promise<Result<string[]>>
   }
   cache: {
     stats: () => Promise<Result<CacheStats>>

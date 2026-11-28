@@ -5,15 +5,23 @@ import type { LlmSettings, ReaderSettings } from './types'
 
 export type LlmPublic = Omit<LlmSettings, 'apiKey'>
 
-export type PresetId = 'deepseek' | 'doubao' | 'ollama' | 'custom'
+export type PresetId = 'deepseek' | 'doubao' | 'glm' | 'kimi' | 'ollama' | 'custom'
+
+export interface LlmModel {
+  id: string
+  /** 下拉项后面的小字说明 */
+  note: string
+}
 
 export interface LlmPreset {
   id: PresetId
   label: string
   baseUrl: string
-  /** 该预设的默认模型名；'' 表示必须由用户填（如方舟的接入点 ID） */
+  /** 该预设的默认模型名；'' 表示必须由用户填或拉取 */
   model: string
-  /** 模型名输入框下方的提示，'' 不显示 */
+  /** 静态候选；会被「从服务拉取」的结果补齐 */
+  models: readonly LlmModel[]
+  /** 模型名下方的提示，'' 不显示 */
   modelHint: string
   /** key 输入框下方的提示，'' 不显示 */
   keyHint: string
@@ -25,6 +33,10 @@ export const LLM_PRESETS: readonly LlmPreset[] = [
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com',
     model: 'deepseek-flash',
+    models: [
+      { id: 'deepseek-flash', note: '默认 · 便宜 · 快' },
+      { id: 'deepseek-v4-pro', note: '更强 · 更贵' }
+    ],
     modelHint: '',
     keyHint: '在 platform.deepseek.com 的「API Keys」页创建'
   },
@@ -33,24 +45,81 @@ export const LLM_PRESETS: readonly LlmPreset[] = [
     label: '豆包（火山方舟）',
     baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
     model: '',
-    modelHint:
-      '填方舟控制台的推理接入点 ID（ep- 开头）或 Model ID（如 doubao-seed-2-1-pro-260915），需先在「开通管理」里开通该模型',
-    keyHint: '在方舟控制台「API Key 管理」创建；与 DeepSeek 的 key 不通用'
+    models: [],
+    modelHint: '方舟需填推理接入点 ID（ep- 开头）或在「开通管理」开通后的 Model ID',
+    keyHint: '在方舟控制台「API Key 管理」创建；与其他服务不通用'
+  },
+  {
+    id: 'glm',
+    label: '智谱 GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    model: 'glm-5.3-flash',
+    models: [
+      { id: 'glm-5.3-flash', note: '轻量 · 翻译推荐' },
+      { id: 'glm-4.7-flash', note: '上一代轻量' },
+      { id: 'glm-5.3', note: '旗舰 · 强制思考 · 翻译慢且贵' }
+    ],
+    modelHint: '',
+    keyHint: '在 open.bigmodel.cn 的「API Keys」创建'
+  },
+  {
+    id: 'kimi',
+    label: 'Kimi（月之暗面）',
+    baseUrl: 'https://api.moonshot.cn/v1',
+    model: 'kimi-k2.6',
+    models: [
+      { id: 'kimi-k2.6', note: '均衡 · 翻译推荐' },
+      { id: 'kimi-k3', note: '最新旗舰' },
+      { id: 'kimi-k3.1-pro', note: '最强 · 更贵' }
+    ],
+    modelHint: '',
+    keyHint: '在 platform.moonshot.cn 的「API Key 管理」创建'
   },
   {
     id: 'ollama',
     label: 'Ollama（本机）',
     baseUrl: 'http://localhost:11434/v1',
     model: '',
-    modelHint: '填 `ollama list` 里的模型名，如 qwen3:8b',
+    models: [],
+    modelHint: '点「拉取列表」会读取本机 `ollama list`，也可手填，如 qwen3:8b',
     keyHint: '本机模型不校验 key，随便填一个即可'
   },
-  { id: 'custom', label: '自定义', baseUrl: '', model: '', modelHint: '', keyHint: '' }
+  { id: 'custom', label: '自定义', baseUrl: '', model: '', models: [], modelHint: '', keyHint: '' }
 ]
+
+/** 下拉里「手动输入…」那一项的值；不会与任何真实模型名冲突 */
+export const MANUAL_MODEL = '__manual__'
 
 export function presetIdOf(baseUrl: string): PresetId {
   const norm = baseUrl.trim().replace(/\/+$/, '')
   return LLM_PRESETS.find((p) => p.id !== 'custom' && p.baseUrl === norm)?.id ?? 'custom'
+}
+
+/** 接口主机名（小写）= key 的槽位；非法地址返回 '' */
+export function hostOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl.trim()).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** 预设静态候选 ∪ 拉取结果（去重，静态在前） */
+export function modelOptions(
+  preset: LlmPreset | undefined,
+  fetched: readonly string[]
+): LlmModel[] {
+  const stat = preset?.models ?? []
+  const seen = new Set(stat.map((m) => m.id))
+  const extra: string[] = []
+  for (const raw of fetched) {
+    const id = raw.trim()
+    if (id && !seen.has(id)) {
+      seen.add(id)
+      extra.push(id)
+    }
+  }
+  return [...stat, ...extra.map((id) => ({ id, note: '' }))]
 }
 
 /**

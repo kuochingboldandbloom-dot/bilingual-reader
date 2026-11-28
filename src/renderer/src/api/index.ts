@@ -5,6 +5,7 @@ import type {
   Chapter,
   ConnectionTestForm,
   ConnectionTestResult,
+  ListModelsForm,
   SettingsPatch,
   SettingsStatus,
   SettingsView
@@ -26,7 +27,9 @@ export const settingsApi = {
   get: (): Promise<SettingsView> => unwrap(window.api.settings.get()),
   save: (patch: SettingsPatch): Promise<SettingsView> => unwrap(window.api.settings.save(patch)),
   test: (form: ConnectionTestForm): Promise<ConnectionTestResult> =>
-    unwrap(window.api.settings.test(form))
+    unwrap(window.api.settings.test(form)),
+  listModels: (form: ListModelsForm): Promise<string[]> =>
+    unwrap(window.api.settings.listModels(form))
 }
 
 export const cacheApi = {
