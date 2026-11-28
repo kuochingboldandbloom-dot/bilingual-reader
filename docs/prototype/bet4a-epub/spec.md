@@ -135,7 +135,7 @@ export function parseEpub(bytes: Uint8Array): EpubBook
 ## 6. 测试策略
 
 - 单测（`*.test.ts`，测试内用 `zipSync` 现场打包最小 EPUB）：zip / DRM 两种 / joinPath；OPF（NCX 优先、nav 次之、无目录、缺 itemref）；NCX 嵌套取叶子；EPUB 3 nav 嵌套；`docToBlocks`（br 切分、容器、标题 ids）；`parseEpub` 全链路（多文件一章、三级退路、目录页过滤、0 段章丢弃、前言、重新编号、不变量）。
-- 真书集成（`parseEpub.fixtures.test.ts`）：`tests/fixtures/epub/` 三本——Huck Finn 47 章、Lighthouse 43 章、Old Man 1 章（均为 `body` 章数，前言另算），`mode` 分别 `toc / toc / single`；每本各章段落拼回后与对应 `.txt` 导出做抽样比对（首章首段、末章末段）。
+- 真书集成（`parseEpub.fixtures.test.ts`）：`tests/fixtures/epub/` 三本——Huck Finn 46 个正文章（目录 47 叶子，去掉目录页 Contents）、Lighthouse 43 个正文章 + 1 前言、Old Man 1 章（均为 `body` 章数，前言另算），`mode` 分别 `toc / toc / single`；另断言三本共同的不变量：索引连续、无空段、正文里没有目录页。
 - `bookService.test.ts`：`.epub` 走 `parseEpub`、书名取 dc:title、0 章 → `FILE_EMPTY`、`.xyz` → `FILE_UNREADABLE`。
 - `useReaderStore.test.ts`：打开带前言的书，初始章 = 第一个 `body` 章。
 - `ChapterList.test.ts`：front 章无序号。
@@ -151,7 +151,7 @@ src/shared/core/epub/
   toc.ts         NCX / EPUB 3 nav → TocLeaf[]
   html.ts        XHTML → Block[]
   parseEpub.ts   编排 + 退路 + 过滤 + 前言 + 重新编号
-tests/fixtures/epub/   huckfinn.epub  lighthouse.epub  oldman.epub（公版书，纳入仓库）
+tests/fixtures/epub/   huckfinn.epub  lighthouse.epub  oldman.epub（不入库，gitignore；本机自备，缺失时该测试跳过）
 src/main/services/bookService.ts   按扩展名分派
 src/main/index.ts                  对话框 filters
 src/renderer/src/features/reader/ChapterList.vue   front 章样式

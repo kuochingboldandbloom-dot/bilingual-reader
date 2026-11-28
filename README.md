@@ -4,11 +4,12 @@
 
 面向这样的读者：已过英语六级，常见词汇和句式都懂，缺的是对英语世界"本土常识"的了解——方言、宗教与历史典故、时代特有的器物制度、双关反讽。译文由你自己的大模型 API 生成，注释只补这类"不查资料就读不出味道"的地方，不注生词。
 
-> 当前版本：bet③「设置页」——在程序里配置模型、测试连接、调字号 / 行距 / 主题 / 色卡、管理缓存；API Key 经系统加密存储。
+> 当前版本：bet④a「EPUB」——`.txt` / `.md` / `.epub` 都能直接打开；EPUB 按书内目录切章，版权页等归入「前言」。
 
 ## 它长什么样
 
 - 打开一本书后，整章自动逐段翻译：原文秒出，译文右侧先显示骨架屏，再逐段填入；默认 4 段同时进行，首段通常 1 秒内可见。
+- 支持 EPUB：按书内目录切章，章数与正版阅读器一致（目录 → EPUB 3 导航 → 正文标题三级退路）；目录页不当正文，版权页、献词合成一条不编号的「前言」，打开书直接落到第一个正文章。
 - 译文存在本机缓存：同一本书、同一模型再打开时直接显示，不重新请求、不重复计费；状态栏会标出「缓存 n」。
 - 有注释的段落，译文下方有一条虚线，列出 `〔1〕原文词` 和不超过 60 字的解释；同一个术语在一本书里只解释一次。
 - 工具栏：「目录」可跳任意章；`←` / `→` 切章；`A−` / `A+` 调字号；`☾` 切深浅色；「设置」打开设置页；状态栏显示进度与模型。
@@ -79,8 +80,8 @@ npm run dev
 
 ## 怎么用
 
-1. 点「打开书籍」，选一个 `.txt` 或 `.md` 文件（对话框会记住上次的目录）。
-2. 程序自动分章：识别 `Chapter I` / `Chapter 1` / `CHAPTER ONE`、`Part`、`Book`、`Prologue`、`Epilogue` 等标题行，以及 Markdown 的 `#` 标题；没有标题时按连续空行分节。
+1. 点「打开书籍」，选一个 `.txt`、`.md` 或 `.epub` 文件（对话框会记住上次的目录）。
+2. TXT / MD 程序自动分章：识别 `Chapter I` / `Chapter 1` / `CHAPTER ONE`、`Part`、`Book`、`Prologue`、`Epilogue` 等标题行，以及 Markdown 的 `#` 标题；没有标题时按连续空行分节。EPUB 按书内目录切章，目录为空就按正文标题切，再不行整本作一章。
 3. 书前的版权页、出版社目录会自动归入「前言」或过滤掉，不会变成一堆假章。
 4. 坐等译文逐段出现即可。切章后新章从第一段开始翻译；正在路上的旧章请求不会被浪费——结果照样进缓存，下次回来直接显示。
 
@@ -94,7 +95,7 @@ npm run dev
 |------|------|
 | `npm run dev` | 开发模式启动（热更新） |
 | `npm run qa` | 质量门：类型检查 + 代码风格 + 架构规则 + 单元测试，提交前必跑 |
-| `npm test` | 只跑单元测试（165 个） |
+| `npm test` | 只跑单元测试（198 个） |
 | `npm run build:win` | 打包成 Windows 安装包（尚未验证） |
 
 ## 项目结构
@@ -110,6 +111,7 @@ bilingual-reader/
 │  │  ├─ settingsForm.ts 服务预设、表单校验、密钥掩码
 │  │  ├─ prompts/        提示词（改了必须升 PROMPT_VERSION）
 │  │  └─ core/           文本解码、分章切段、超长段切分、模型输出解析、并发夹取、注释去重
+│  │  │  └─ epub/        EPUB 解析（解包 → OPF → 目录 → 正文 → Chapter[]，纯函数）
 │  ├─ main/              Electron 主进程：文件对话框、读文件、调模型
 │  │  ├─ services/       bookService、llmClient、settingsFile、secretStore、connectionTest、translationCache
 │  │  └─ ipc/            IPC 处理器，统一用 wrap() 包成 Result
@@ -120,6 +122,7 @@ bilingual-reader/
 │     ├─ features/reader/ 阅读页组件
 │     ├─ features/settings/ 设置抽屉与外观应用
 │     └─ styles/tokens.css 色卡：全项目只有这个文件可以写颜色值
+├─ tests/fixtures/epub/  三本 EPUB 测试样本（不入库，见「隐私说明」），真书集成测试用
 ├─ scripts/check-arch.mjs 架构规则检查（npm run lint:arch）
 ├─ docs/                 PRD、设计文档、界面原型、技术规格与实施计划
 ├─ spikes/               三个技术验证（EPUB 切分 / 提示词 / 并发速度）的脚本与结论
@@ -138,7 +141,7 @@ bilingual-reader/
 - API key 只存在本机：经系统加密（safeStorage / DPAPI）写入 `settings.json` 的 `keyring`，按服务各一把；不进代码；渲染进程只拿到掩码。
 - 翻译时，书籍当前段落（加上前一段末尾 200 字符）会发送到你配置的模型接口。请自行确认这是否符合你对书籍版权与隐私的要求。
 - 译文缓存保存在 `%APPDATA%\bilingual-reader\cache\translations.json`（含原文派生的哈希与译文，不含 API key）。在设置页「数据」组清空，或直接删除这个文件。
-- 本仓库不含任何电子书文件；`spikes/fixtures/` 已被 `.gitignore` 排除。
+- `tests/fixtures/epub/` 下的 EPUB 测试样本是个人藏书里的商业出版版本（非公版电子文本），不要外传；`spikes/fixtures/` 已被 `.gitignore` 排除。你自己打开的书不进仓库，也不会被复制。
 
 ## 已知限制与路线图
 
@@ -147,12 +150,13 @@ bilingual-reader/
 | bet① | TXT / MD、顺序翻译、目录跳章、错误分级 | ✅ |
 | bet② | 并发 4 段、本地缓存（重开不重译）、进度与缓存计数、切章中断、书内注释去重 | ✅ |
 | bet③ | 设置页（模型 / 并发 / 测试连接 / 字号 / 行距 / 主题 / 色卡切换 / 缓存管理）、key 加密存储 | ✅ |
-| bet③.1 | 每家服务各存一把 key、模型名下拉（内置 + 拉取 + 手动）、新增智谱 GLM / Kimi 预设 | ✅ 当前版本 |
-| bet④ | EPUB 直接打开、书架 / 最近阅读 / 进度记忆 | 计划中 |
+| bet③.1 | 每家服务各存一把 key、模型名下拉（内置 + 拉取 + 手动）、新增智谱 GLM / Kimi 预设 | ✅ |
+| bet④a | EPUB 直接打开：目录切章、三级退路、目录页过滤、前言分组 | ✅ 当前版本 |
+| bet④b | 书架 / 最近阅读 / 阅读进度记忆 | 计划中 |
 | bet⑤ | 打包成 exe 双击即用 | 计划中 |
 | 后续 | 迁移到微信小程序 | 远期 |
 
-已知限制：注释去重只记本次打开过程，重开程序后重新计算（缓存命中所以不花钱）；仅支持 TXT / MD；密文绑定 Windows 账户，换机需重填 key；悬停高亮与长段折叠（PRD FR-10 / FR-14）未排期；GLM / Kimi 的默认模型是否适合翻译尚未实测，强制思考的模型可能译文为空。
+已知限制：注释去重只记本次打开过程，重开程序后重新计算（缓存命中所以不花钱）；EPUB 只取文字，不带图片与原排版，固定版式 EPUB 不支持，带 DRM 的书打不开；密文绑定 Windows 账户，换机需重填 key；悬停高亮与长段折叠（PRD FR-10 / FR-14）未排期；GLM / Kimi 的默认模型是否适合翻译尚未实测，强制思考的模型可能译文为空。
 
 ## 文档索引
 
@@ -161,7 +165,7 @@ bilingual-reader/
 - 界面原型（可在浏览器打开）：`docs/mockups/reader-v1.html`、`palettes.html`
 - 技术验证结论：`spikes/r1-epub/RESULT.md`、`r2-llm/RESULT.md`、`r3-speed/RESULT.md`
 - bet① 技术规格与实施计划：`docs/prototype/bet1-ugly-version/`（spec.md 为全局契约，随各 bet 同步）
-- bet② / bet③ / bet③.1 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`
+- bet② / bet③ / bet③.1 / bet④a 实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`
 - 决策与日志：`.pm-wiki/`
 
 ## 技术栈

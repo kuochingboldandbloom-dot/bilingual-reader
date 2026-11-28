@@ -109,3 +109,13 @@
 - pm-verification：`npm run qa` 在分支上 165 全绿 → pm-branch-management 四选项，用户选 1。
 - `feat/bet3-1-keyring-models` 快进并入 master（`a345b8b..3e2d0ab`，7 个提交），合并后 master 上再跑 qa 165 全绿；分支已删。合并用 `git fetch . <branch>:master` 快进再 checkout，开着的开发模式程序没有触发重编译。
 - 经验沉淀 `synthesis/bet3-1-keyring.md`；待办：GLM / Kimi 默认模型真实翻译未验证。
+
+## 2026-11-28 bet④a「EPUB 解析」
+
+- 范围：用户选方案 A，bet④ 拆成 ④a EPUB 与 ④b 书架 + 进度记忆。设计见 `docs/prototype/bet4a-epub/spec.md`、决策 `decisions/bet4a-epub.md`，计划 `docs/prototype/bet4a-epub/plan.md`（Task 0–10），分支 `feat/bet4a-epub`（从 master `7773316` 开）。
+- 自写解析器平移 spike：`fflate` 解包 → `parseOpf`（spine / ncx 路径）→ `parseNcx / parseNav` → `docToBlocks` → `parseEpub` 编排。目录驱动切章，三级退路（NCX → EPUB 3 nav → 正文 h1–h3 → 整本单章），目录页过滤、0 段章丢弃、>700 字用 `splitLong`、首章之前的内容合成第 0 章「前言」（`kind: 'front'`）、DRM 判定。
+- 与计划的偏差（均以仓库为准）：① fast-xml-parser v5 的 `isArray` 必须是函数，不能给数组名列表；② opf 测试夹具 spine 顺序写反；③ byHeadings 测试期望值算错（Beta 章 = b, c）；④ 三个测试辅助箭头函数缺返回类型被 lint 拦（已补）；⑤ Task 7 计划里 Huck Finn 的首末章标题是起草时的猜测——真实目录是「书名页、Contents、Notice、Explanatory、Chapter I…XLII、Chapter the Last」，去掉目录页后 46 个正文章，按 spike 报告改断言，解析器本身一次通过；⑥ 两次测试自身写错（Task 8 的 `getChapter` 用了新 service 实例、Task 9 没覆盖公共 mock），都改测试不改实现。
+- 真书结果：Huck Finn 46 正文章 / 0 前言；Lighthouse 43 正文章 + 1 前言（版权页 62 段）；Old Man 单章 411 段 → 切分后 > 411。三本索引连续、无空段、正文无目录页。
+- **样本版权问题**：Task 0 把三本 EPUB 当"公版书"入了库。核对 OPF 元数据发现是商业出版版本（The Floating Press / RosettaBooks / Holt）。提交未推送，用户决定移出仓库：`tests/fixtures/epub/` 加 gitignore、从分支历史移除、集成测试在样本缺失时跳过。README 隐私说明同步更正。
+- `npm run qa`：typecheck + lint（0 error）+ `lint:arch ok (53 files)` + 198 个测试全绿。
+- 下一步：用户手工验收 6 项（主进程有改动，需重开 `启动阅读器.cmd`）→ pm-branch-management 收尾。

@@ -41,7 +41,7 @@ bilingual-reader/
       ipc/translate.ts              translate:paragraph（bet② 起带缓存）
       ipc/translate.ts / ipc/settings.ts / ipc/wrap.ts   handler 一律用 wrap() 包成 Result
       ipc/settings.ts               ③ settings:status/get/save/testConnection/listModels、cache:stats/clear、shell:openUserData
-      services/bookService.ts       读文件 → decodeBuffer → parsePlainText → 内存 Map<bookId, Book>
+      services/bookService.ts       读文件 → 按扩展名分派：txt/md → decodeBuffer → parsePlainText；epub → parseEpub → 内存 Map<bookId, Book>
       services/llmClient.ts         OpenAI 兼容请求、重试、错误分类（fetch 可注入）；thinking 仅对 deepseek.com 发
       services/connectionTest.ts    ③ 测试连接：max_tokens 8 最小请求
       services/modelList.ts         ③.1 GET /models 拉取模型列表
@@ -58,6 +58,7 @@ bilingual-reader/
       core/encoding.ts              decodeBuffer（UTF-8 严格 → GB18030 回退）
       core/parsePlainText.ts        TXT/MD → Chapter[]
       core/splitLong.ts             > 700 字按句切分（无丢失）
+      core/epub/{zip,opf,toc,html,parseEpub}.ts  ④a EPUB → Chapter[]（纯函数，无 Node 依赖；fflate + fast-xml-parser + node-html-parser）
       core/parseTranslation.ts      模型输出 → { translation, notes }，含兜底
       core/concurrency.ts ②         clampConcurrency；core/notes.ts ② filterNewNotes
       prompts/index.ts              SYSTEM_PROMPT（v3 定稿）、buildUserPrompt、PROMPT_VERSION
@@ -266,6 +267,7 @@ export function createBookService(deps: { pickFile: () => Promise<string | undef
 Electron 的 `dialog` 由 `main/ipc` 注入（`pickFile`），服务本身不 import electron，可用内存假数据测试。
 ```
 `bookId = sha256(filePath).slice(0, 16)`（稳定可复现，bet④ 进度记忆按它存）。解析异常 → `FILE_UNREADABLE`；正文为 0 段 → `FILE_EMPTY`。
+④a 起 `openFile` 按扩展名分派：`.epub` 走 `parseEpub(bytes)`（书名优先取 `dc:title`，缺失用文件名；DRM → `FILE_UNREADABLE`），`.txt` / `.md` 走 `parsePlainText`。`ChapterMeta.kind`（`'front'`）随元信息与 `getChapter` 透传，`front` 表示首章之前合成的前言。详见 `docs/prototype/bet4a-epub/spec.md`。
 
 ### 5.4 `translationCache.ts`（bet②）
 ```ts

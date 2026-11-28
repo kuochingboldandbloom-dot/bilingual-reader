@@ -16,6 +16,8 @@
 
 ### Task 0: 依赖、样本
 
+> 执行后更正（2026-11-28）：Step 2 / 3 作废。三本样本经核对是商业出版版本，不是公版书，**不纳入仓库**；`tests/fixtures/epub/` 已加 gitignore，样本从 `spikes/fixtures` 本机复制即可，缺失时 Task 7 的集成测试自动跳过。
+
 **Files:**
 - Modify: `package.json`、`package-lock.json`
 - Create: `tests/fixtures/epub/huckfinn.epub`、`lighthouse.epub`、`oldman.epub`（从 `spikes/fixtures` 复制）
