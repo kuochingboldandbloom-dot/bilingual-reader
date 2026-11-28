@@ -54,8 +54,27 @@ export interface LlmSettings {
   concurrency: number
 }
 
+export type ThemeMode = 'light' | 'dark' | 'system'
+export type PaletteId = 'paper' | 'indigo' | 'pine'
+export type LineSpacing = 'compact' | 'normal' | 'loose'
+
+export interface ReaderSettings {
+  /** 正文字号 px，14–22 */
+  fontSize: number
+  lineSpacing: LineSpacing
+  theme: ThemeMode
+  palette: PaletteId
+}
+export const DEFAULT_READER: ReaderSettings = {
+  fontSize: 17,
+  lineSpacing: 'normal',
+  theme: 'system',
+  palette: 'paper'
+}
+
 export interface Settings {
   llm: LlmSettings
+  reader: ReaderSettings
   /** 上次打开书籍的目录，供文件对话框作为起始路径 */
   lastDir?: string
 }
@@ -68,7 +87,8 @@ export const DEFAULT_SETTINGS: Settings = {
     temperature: 0.3,
     timeoutMs: 30000,
     concurrency: 4
-  }
+  },
+  reader: DEFAULT_READER
 }
 
 /** 给渲染进程看的配置状态：永远不含 apiKey */
@@ -78,6 +98,39 @@ export interface SettingsStatus {
   /** 队列并发数（1–8），渲染进程据此开 worker */
   concurrency: number
   settingsPath: string
+}
+
+/** 设置页可见的配置：密钥只给掩码 */
+export interface SettingsView {
+  llm: Omit<LlmSettings, 'apiKey'>
+  hasApiKey: boolean
+  apiKeyMasked: string
+  reader: ReaderSettings
+  settingsPath: string
+  /** 本机是否能用系统级加密；false 时密钥只能明文存 */
+  secureStorage: boolean
+}
+/** 设置页保存：只传改了的字段；apiKey 空串或省略 = 不修改 */
+export interface SettingsPatch {
+  llm?: Partial<Omit<LlmSettings, 'apiKey'>>
+  apiKey?: string
+  reader?: Partial<ReaderSettings>
+}
+/** 测试连接用的表单；apiKey 留空则用已保存的 */
+export interface ConnectionTestForm {
+  baseUrl: string
+  apiKey?: string
+  model: string
+  temperature: number
+  timeoutMs: number
+}
+export interface ConnectionTestResult {
+  model: string
+  ms: number
+}
+export interface CacheStats {
+  count: number
+  bytes: number
 }
 
 export type ErrorCode =

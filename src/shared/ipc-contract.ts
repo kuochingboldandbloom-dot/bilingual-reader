@@ -1,14 +1,27 @@
-import type { BookMeta, Chapter, Result, SettingsStatus, Translation } from './types'
-
-/** translate:paragraph 的出参；cached=true 表示来自本地缓存、未调用模型 */
-export type TranslateResult = Translation & { cached: boolean }
+import type {
+  BookMeta,
+  CacheStats,
+  Chapter,
+  ConnectionTestForm,
+  ConnectionTestResult,
+  Result,
+  SettingsPatch,
+  SettingsStatus,
+  SettingsView,
+  Translation
+} from './types'
 
 export const IPC = {
   DIALOG_OPEN_BOOK: 'dialog:openBook',
   BOOK_GET_CHAPTER: 'book:getChapter',
   TRANSLATE_PARAGRAPH: 'translate:paragraph',
   SETTINGS_STATUS: 'settings:status',
-  SETTINGS_SHOW_FILE: 'settings:showFile'
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SAVE: 'settings:save',
+  SETTINGS_TEST: 'settings:testConnection',
+  CACHE_STATS: 'cache:stats',
+  CACHE_CLEAR: 'cache:clear',
+  SHELL_OPEN_USERDATA: 'shell:openUserData'
 } as const
 
 export interface TranslateRequest {
@@ -27,7 +40,10 @@ export interface ChapterRequest {
   chapterIndex: number
 }
 
-/** 渲染进程可用的全部能力。apiKey 永远不在这里出现。 */
+/** translate:paragraph 的出参；cached=true 表示来自本地缓存、未调用模型 */
+export type TranslateResult = Translation & { cached: boolean }
+
+/** 渲染进程可用的全部能力。apiKey 永远不在这里出现（设置页只拿掩码）。 */
 export interface AppApi {
   book: {
     open: () => Promise<Result<BookMeta | null>>
@@ -38,6 +54,15 @@ export interface AppApi {
   }
   settings: {
     status: () => Promise<Result<SettingsStatus>>
-    showFile: () => Promise<Result<void>>
+    get: () => Promise<Result<SettingsView>>
+    save: (patch: SettingsPatch) => Promise<Result<SettingsView>>
+    test: (form: ConnectionTestForm) => Promise<Result<ConnectionTestResult>>
+  }
+  cache: {
+    stats: () => Promise<Result<CacheStats>>
+    clear: () => Promise<Result<void>>
+  }
+  shell: {
+    openUserData: () => Promise<Result<void>>
   }
 }

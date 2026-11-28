@@ -1,5 +1,14 @@
 import type { ChapterRequest, TranslateRequest, TranslateResult } from '@shared/ipc-contract'
-import type { BookMeta, Chapter, SettingsStatus } from '@shared/types'
+import type {
+  BookMeta,
+  CacheStats,
+  Chapter,
+  ConnectionTestForm,
+  ConnectionTestResult,
+  SettingsPatch,
+  SettingsStatus,
+  SettingsView
+} from '@shared/types'
 import { unwrap } from './guard'
 
 export const bookApi = {
@@ -14,5 +23,17 @@ export const translateApi = {
 
 export const settingsApi = {
   status: (): Promise<SettingsStatus> => unwrap(window.api.settings.status()),
-  showFile: (): Promise<void> => unwrap(window.api.settings.showFile())
+  get: (): Promise<SettingsView> => unwrap(window.api.settings.get()),
+  save: (patch: SettingsPatch): Promise<SettingsView> => unwrap(window.api.settings.save(patch)),
+  test: (form: ConnectionTestForm): Promise<ConnectionTestResult> =>
+    unwrap(window.api.settings.test(form))
+}
+
+export const cacheApi = {
+  stats: (): Promise<CacheStats> => unwrap(window.api.cache.stats()),
+  clear: (): Promise<void> => unwrap(window.api.cache.clear())
+}
+
+export const shellApi = {
+  openUserData: (): Promise<void> => unwrap(window.api.shell.openUserData())
 }
