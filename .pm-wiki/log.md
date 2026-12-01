@@ -234,3 +234,11 @@
 - 修完 qa：退出码 0，298 测试全过，**lint 26 警告**（14 个文件里真正的 prettier 格式问题，全是 bet③ / bet④ 时期的旧文件，本分支没碰，留作后续）。`.gitattributes` 单独一笔 `c75f212`。
 - `git branch -d feat/bet5-packaging`（已合并，安全删除）。`git push origin master`：`c83fe87..c75f212`，推送后 master = origin/master = `c75f212`。本地仅剩 master。
 - 结果：feat/bet5-packaging 共 10 个提交并入 master，无冲突。经验沉淀：`.pm-wiki/synthesis/bet5-packaging.md`。
+
+### 2026-12-01 1.0.1 阅读区微调（fix/reader-hover-scroll，选项 1 合并）
+
+- 用户读《Shape Up》全文时反馈：段落悬停变灰干扰阅读；鼠标在两侧空白处滚轮不滚。先评估再动手：代码量很小（删 3 行 CSS + 挪一层容器），成本主要在流程和重打包；用户拍板"高亮直接删、不做开关"。
+- 改动：`ParagraphPair.vue` 删 `.pair:hover` 与过渡；`ReaderView.vue` 的 `.content` 不再限宽，段落装进内层 `.column`（限宽居中）。版本 1.0.1。决策：`.pm-wiki/decisions/reader-hover-scroll.md`。没另起 spec / 计划（纯样式，Vitest 测不了 hover 与滚轮）。
+- 分支上 qa 退出码 0（298 测试、lint 0 error / 26 警告）；`build:win` 56 秒退出码 0，`verify:package ok`，`dist\双语对照阅读器-1.0.1-setup.exe` 115.5 MB。提交 `22f68cc`。
+- 用户手工验收通过（不变色、边缘可滚、滚动条在右边、跳章正常）。
+- 验证：分支与 master 各复跑 qa 均退出码 0；`git merge --ff-only` 快进 `25c1ff9..22f68cc`；删分支；推送。
