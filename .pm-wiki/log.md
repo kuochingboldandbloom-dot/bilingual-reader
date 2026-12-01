@@ -247,4 +247,4 @@
 
 - 用户决定：仓库改公开，加 MIT，`.pm-wiki` 一并公开；历史里的 Gmail 保留不改写，以后的提交用 GitHub noreply 邮箱（已设为仓库级 `user.email`，全局配置未动）。
 - 公开前扫描：API key / `sk-` 0 处；epub / pdf / mobi 从未进过历史；手机号、单位相关词 0 处；本地路径 8 行 + Windows 用户名 1 处，全部替换为 `<项目目录>` / GitHub 账号名。
-- Release `v1.0.1` 附件：`双语对照阅读器-1.0.1-setup.exe`（115.5 MB，与验收用的同一份）。
+- Release `v1.0.1` 附件：`BilingualReader-1.0.1-setup.exe`（115.5 MB，与验收用的同一份，上传时改英文名）。两个坑：`gh release create` 报"workflow scope may be required"但原始 API 能建（用 `gh api …/releases -X POST` 建的，再 `gh release edit` 改正文）；gh 在 Windows 下上传中文文件名会被吃成 `-1.0.1-setup.exe`，删掉附件后改英文名重传。标签 `v1.0.1` 指向 `7f43d72`。匿名 HEAD 下载链接 200。
