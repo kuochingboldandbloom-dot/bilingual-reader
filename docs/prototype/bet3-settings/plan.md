@@ -27,7 +27,7 @@
 ### Task 0: 分支
 
 ```powershell
-git -C "D:\豆包工作\个人项目\personal program\bilingual-reader" switch -c feat/bet3-settings master
+git -C "<项目目录>" switch -c feat/bet3-settings master
 ```
 
 ---

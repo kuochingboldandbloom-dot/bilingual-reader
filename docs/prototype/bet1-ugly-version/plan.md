@@ -11,7 +11,7 @@
 
 **全局约定**
 
-- 项目根：`D:\豆包工作\个人项目\personal program\bilingual-reader`，下文相对路径以此为根。路径含中文与空格，Task 0 Step 7 有应对。
+- 项目根：`<项目目录>`，下文相对路径以此为根。路径含中文与空格，Task 0 Step 7 有应对。
 - 所有命令在 PowerShell 7 执行。`npm run qa` = `typecheck + lint + lint:arch + test`，每个 Task 结束必须全绿再提交。
 - 测试文件与被测文件同目录，命名 `*.test.ts`；组件测试文件首行 `// @vitest-environment jsdom`。
 - 提交信息：`<type>(<scope>): <中文描述>`，type 取 feat / test / chore / fix / docs。
@@ -36,7 +36,7 @@ $env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"
 - [ ] **Step 2: 在临时目录生成模板（项目根已有 docs/spikes，不能直接生成到根）**
 
 ```powershell
-cd "D:\豆包工作\个人项目\personal program\bilingual-reader"
+cd "<项目目录>"
 npm create @quick-start/electron@latest .scaffold-tmp -- --template vue-ts
 ```
 Expected: 出现 `.scaffold-tmp/package.json`。若命令进入交互选择，选 `Vue` → `TypeScript`。**不要**用 `create-electron-vite` 包（同名的非官方模板）。
@@ -76,7 +76,7 @@ Expected: `scripts` 含 `dev / build / typecheck / lint`；`tsconfig.web.json` �
 - [ ] **Step 7: 仅当 Step 5 因中文/空格路径报错时执行**
 
 ```powershell
-subst B: "D:\豆包工作\个人项目\personal program\bilingual-reader"
+subst B: "<项目目录>"
 cd B:\
 npm run dev
 ```

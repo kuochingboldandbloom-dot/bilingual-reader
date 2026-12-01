@@ -193,6 +193,10 @@ npm run verify:package     # 核对包里只有 out/ 与 package.json，没有�
 - bet② / bet③ / bet③.1 / bet④a / bet④b / bet⑤ 技术规格与实施计划：`docs/prototype/bet2-pipeline/`、`docs/prototype/bet3-settings/`、`docs/prototype/bet3-1-keyring-models/`、`docs/prototype/bet4a-epub/`、`docs/prototype/bet4b-shelf/`、`docs/prototype/bet5-packaging/`
 - 决策与日志：`.pm-wiki/`
 
+## 许可证
+
+[MIT](LICENSE)。代码可以自由使用、修改、分发，请保留版权声明。安装包没有数字签名。
+
 ## 技术栈
 
 Electron 44 · Vue 3 · TypeScript · Pinia · electron-vite · Vitest

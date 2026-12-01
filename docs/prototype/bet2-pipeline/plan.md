@@ -9,7 +9,7 @@
 
 **全局约定**
 
-- 项目根：`D:\豆包工作\个人项目\personal program\bilingual-reader`，下文相对路径以此为根。
+- 项目根：`<项目目录>`，下文相对路径以此为根。
 - 所有命令在 PowerShell 7 执行。每个 Task 结束 `npm run qa` 全绿再提交。
 - 测试文件与被测文件同目录，命名 `*.test.ts`；组件测试首行 `// @vitest-environment jsdom`。
 - 提交信息：`<type>(<scope>): <中文描述>`。
@@ -30,7 +30,7 @@
 - [ ] **Step 1: 从 master 开分支**
 
 ```powershell
-git -C "D:\豆包工作\个人项目\personal program\bilingual-reader" switch -c feat/bet2-pipeline master
+git -C "<项目目录>" switch -c feat/bet2-pipeline master
 ```
 Expected: `Switched to a new branch 'feat/bet2-pipeline'`。
 

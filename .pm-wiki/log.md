@@ -196,7 +196,7 @@
 
 ### 2026-11-29 bet⑤ Task 1 探针（三个结论）
 
-- **中文路径能打包。** 在 `D:\豆包工作\个人项目\personal program\bilingual-reader` 原地 `npm run build:unpack` 退出码 0，产物 `dist\win-unpacked\bilingual-reader.exe`，窗口标题「双语对照阅读器」。PRD「打包前移至纯英文路径」这条对本仓库不成立，仓库不搬家。依据：构建日志 `downloaded electron zip extracted successfully`、启动后主窗口句柄 1 个。
+- **中文路径能打包。** 在 `<项目目录>` 原地 `npm run build:unpack` 退出码 0，产物 `dist\win-unpacked\bilingual-reader.exe`，窗口标题「双语对照阅读器」。PRD「打包前移至纯英文路径」这条对本仓库不成立，仓库不搬家。依据：构建日志 `downloaded electron zip extracted successfully`、启动后主窗口句柄 1 个。
 - **第一次和第二次构建失败，不是路径问题，是 GitHub 时通时断。** 现象：`downloaded label=electron progress=100%` 之后停住，10 分钟后 `Timeout awaiting 'request' for 600000ms`。排查：逐个测工具包地址，GitHub 与 npmmirror 都是 1 秒左右通；打包进程挂着一条到 GitHub（185.199.108.133:443）的连接不返回；再用同一个下载库单独打 GitHub 上的 Electron 地址，同样连不上，而 npmmirror 上 Electron 本体与 `SHASUMS256.txt` 都是 0.5 秒。原因：我只配了 `ELECTRON_BUILDER_BINARIES_MIRROR`（管工具包），没配 `ELECTRON_MIRROR`（管 Electron 本体与校验文件），后者直连 GitHub，撞上断的那阵。两个都配上后一次通过。
 - **数据目录不随产品名变（结论「乙」）。** 启动免安装版 10 秒后 `%APPDATA%` 下新建目录 0 个；`%APPDATA%\bilingual-reader` 的直接子项有 4 个被改写（blob_storage、Session Storage、DIPS、Preferences）；`%APPDATA%\双语对照阅读器` 不存在。与规格 §3 按文档规则的推断相反——Electron 取的是包名。**Task 2 按计划跳过，不改行为**，只在 `index.ts` 加注释说明。先前向用户说的"装好后数据可能不见"不成立，已更正。
 - 顺带记：免安装目录共 377 MB，其中 `bilingual-reader.exe` 235 MB、`app.asar` 9.1 MB（探针用的是模板的排除式清单，仓库里的文档和样本都在包里，正式配置改白名单）。
@@ -242,3 +242,9 @@
 - 分支上 qa 退出码 0（298 测试、lint 0 error / 26 警告）；`build:win` 56 秒退出码 0，`verify:package ok`，`dist\双语对照阅读器-1.0.1-setup.exe` 115.5 MB。提交 `22f68cc`。
 - 用户手工验收通过（不变色、边缘可滚、滚动条在右边、跳章正常）。
 - 验证：分支与 master 各复跑 qa 均退出码 0；`git merge --ff-only` 快进 `25c1ff9..22f68cc`；删分支；推送。
+
+### 2026-12-01 仓库公开 + 发布 v1.0.1 Release
+
+- 用户决定：仓库改公开，加 MIT，`.pm-wiki` 一并公开；历史里的 Gmail 保留不改写，以后的提交用 GitHub noreply 邮箱（已设为仓库级 `user.email`，全局配置未动）。
+- 公开前扫描：API key / `sk-` 0 处；epub / pdf / mobi 从未进过历史；手机号、单位相关词 0 处；本地路径 8 行 + Windows 用户名 1 处，全部替换为 `<项目目录>` / GitHub 账号名。
+- Release `v1.0.1` 附件：`双语对照阅读器-1.0.1-setup.exe`（115.5 MB，与验收用的同一份）。
