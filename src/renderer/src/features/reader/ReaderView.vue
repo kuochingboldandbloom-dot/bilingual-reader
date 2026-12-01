@@ -120,17 +120,20 @@ function describe(e: AppError | null): string {
     <InfoBanner v-else-if="store.notice" :message="describe(store.notice)" kind="info" />
     <InfoBanner v-else-if="store.hint" :message="store.hint" kind="info" />
     <main ref="content" class="content">
-      <ParagraphPair
-        v-for="p in store.chapter?.paragraphs ?? []"
-        :key="p.index"
-        :data-para="p.index"
-        :original="p.text"
-        :translation="store.visible[p.index]"
-        :state="store.states[p.index] ?? 'idle'"
-        :error-message="store.errors[p.index]?.message"
-        :placeholder="store.settings && !store.settings.configured ? '尚未配置模型' : ''"
-        @retry="store.retry(p.index)"
-      />
+      <!-- 限宽居中放在这一层，不让滚动容器自己限宽：鼠标在两侧空白处滚滚轮也要能滚 -->
+      <div class="column">
+        <ParagraphPair
+          v-for="p in store.chapter?.paragraphs ?? []"
+          :key="p.index"
+          :data-para="p.index"
+          :original="p.text"
+          :translation="store.visible[p.index]"
+          :state="store.states[p.index] ?? 'idle'"
+          :error-message="store.errors[p.index]?.message"
+          :placeholder="store.settings && !store.settings.configured ? '尚未配置模型' : ''"
+          @retry="store.retry(p.index)"
+        />
+      </div>
     </main>
     <StatusBar
       :done="store.done"
@@ -156,6 +159,8 @@ function describe(e: AppError | null): string {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+}
+.column {
   max-width: 1180px;
   width: 100%;
   margin: 0 auto;

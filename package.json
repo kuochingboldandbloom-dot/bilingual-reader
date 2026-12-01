@@ -1,6 +1,6 @@
 {
   "name": "bilingual-reader",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "双语对照阅读器：左侧英文原文，右侧大模型译文与语境注释",
   "main": "./out/main/index.js",
   "author": "kyoch",

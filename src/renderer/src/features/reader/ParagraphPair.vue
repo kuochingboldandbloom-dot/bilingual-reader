@@ -34,11 +34,8 @@ const emit = defineEmits<{ retry: [] }>()
   align-items: stretch;
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--rule);
-  transition: background-color 0.15s;
 }
-.pair:hover {
-  background: var(--surface);
-}
+/* 不做 :hover 高亮：鼠标扫过时整段两栏一起变色，干扰阅读（决策见 .pm-wiki/decisions/reader-hover-scroll.md） */
 .original,
 .translated {
   flex: 1 1 50%;
